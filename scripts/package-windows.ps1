@@ -83,12 +83,12 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'MSI build failed.' }
         $packages = @(Get-ChildItem -LiteralPath $msiDir -File -Filter '*.msi')
         if ($packages.Count -ne 1) { throw "Expected one MSI, found $($packages.Count)." }
-        $msi = Join-Path $out "$name.msi"
-        Copy-Item -LiteralPath $packages[0].FullName -Destination $msi -Force
-        $msiHash = (Get-FileHash -LiteralPath $msi -Algorithm SHA256).Hash.ToLowerInvariant()
-        "$msiHash  $name.msi" | Set-Content -LiteralPath "$msi.sha256" -Encoding ASCII
-        Write-Host "Installer: $msi"
+        $msiOutputPath = Join-Path $out "$name.msi"
+        Copy-Item -LiteralPath $packages[0].FullName -Destination $msiOutputPath -Force
+        $msiHash = (Get-FileHash -LiteralPath $msiOutputPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        "$msiHash  $name.msi" | Set-Content -LiteralPath "$msiOutputPath.sha256" -Encoding ASCII
+        Write-Host "Installer: $msiOutputPath"
         Write-Host "MSI SHA256: $msiHash"
-        & "$PSScriptRoot/new-winget-manifest.ps1" -MsiPath $msi
+        & "$PSScriptRoot/new-winget-manifest.ps1" -MsiPath $msiOutputPath
     }
 } finally { Pop-Location }
