@@ -11,7 +11,9 @@ $display = "$major.$minor.$($patch * 1000 + $revision)"
 $tag = "v$major.$minor.$patch+m4rs.r$revision"
 $id = 'm4rshal.SimpMusic'
 $repo = 'https://github.com/m4rshal/SimpMusic'
-$url = "$repo/releases/download/$tag/$($msi.Name)"
+$tagUrl = [uri]::EscapeDataString($tag)
+$assetUrl = [uri]::EscapeDataString($msi.Name)
+$url = "$repo/releases/download/$tagUrl/$assetUrl"
 $hash = (Get-FileHash -LiteralPath $msi.FullName -Algorithm SHA256).Hash
 # Read identities from the actual MSI, rather than inventing ProductCode/Publisher.
 $installer = New-Object -ComObject WindowsInstaller.Installer
@@ -41,21 +43,24 @@ New-Item -ItemType Directory -Force $dir | Out-Null
 $schema = '1.10.0'
 $common = "PackageIdentifier: $id`nPackageVersion: $version"
 $utf8 = New-Object System.Text.UTF8Encoding($false)
-function Write-Manifest([string]$suffix,[string]$body) {
-    [IO.File]::WriteAllText((Join-Path $dir "$id$suffix.yaml"),$body + "`n",$utf8)
+function Write-Manifest([string]$suffix,[string]$type,[string]$body) {
+    $schemaUrl = "https://aka.ms/winget-manifest.$type.$schema.schema.json"
+    $header = "# yaml-language-server: `$schema=$schemaUrl`n"
+    [IO.File]::WriteAllText((Join-Path $dir "$id$suffix.yaml"),$header + $body + "`n",$utf8)
 }
-Write-Manifest '' @"
+Write-Manifest '' 'version' @"
 $common
 DefaultLocale: en-US
 ManifestType: version
 ManifestVersion: $schema
 "@
-Write-Manifest '.installer' @"
+Write-Manifest '.installer' 'installer' @"
 $common
 Installers:
 - Architecture: x64
-  InstallerType: wix
+  InstallerType: msi
   Scope: user
+  UpgradeBehavior: install
   InstallerUrl: $(Quote-Yaml $url)
   InstallerSha256: $hash
   ProductCode: $(Quote-Yaml $productCode)
@@ -68,7 +73,7 @@ Installers:
 ManifestType: installer
 ManifestVersion: $schema
 "@
-Write-Manifest '.locale.en-US' @"
+Write-Manifest '.locale.en-US' 'defaultLocale' @"
 $common
 PackageLocale: en-US
 Publisher: m4rshal
@@ -76,12 +81,21 @@ PublisherUrl: $repo
 PackageName: SimpMusic Windows Fork
 PackageUrl: $repo
 License: GPL-3.0
-LicenseUrl: $repo/blob/$tag/LICENSE
+LicenseUrl: $repo/blob/$tagUrl/LICENSE
+ReleaseNotesUrl: $(Quote-Yaml "$repo/releases/tag/$tagUrl")
 ShortDescription: Windows fork of SimpMusic with desktop playback controls and Stream Deck companion support.
+Tags:
+- music
+- player
+- windows
 ManifestType: defaultLocale
 ManifestVersion: $schema
 "@
 Write-Host "WinGet manifests: $dir"
 Write-Host "Version: $version; MSI ProductVersion: $actual"
+Write-Host "InstallerType: msi; Scope: user"
+Write-Host "ProductCode: $productCode; UpgradeCode: $upgradeCode"
+Write-Host "Installer URL: $url"
+Write-Host "SHA256: $hash"
 Write-Host "Validate: winget validate --manifest `"$dir`""
 Write-Host 'Installer URL is prospective until the matching GitHub Release asset is published.'
