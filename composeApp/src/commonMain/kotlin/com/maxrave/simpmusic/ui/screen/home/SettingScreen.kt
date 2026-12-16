@@ -151,6 +151,9 @@ import com.maxrave.simpmusic.ui.component.SettingGroup
 import com.maxrave.simpmusic.ui.component.SettingGroupShape
 import com.maxrave.simpmusic.ui.component.settingGroupBackground
 import com.maxrave.simpmusic.ui.component.SettingItem
+import com.maxrave.simpmusic.ui.component.LocalDesktopControls
+import com.maxrave.simpmusic.ui.component.DesktopOutputGain
+import com.maxrave.simpmusic.ui.component.DesktopCompanionSettings
 import com.maxrave.simpmusic.ui.component.searchKey
 import com.maxrave.simpmusic.ui.component.LiquidGlassLook
 import com.maxrave.simpmusic.ui.component.summary
@@ -618,6 +621,7 @@ fun SettingScreen(
     lyricsSourcesViewModel: LyricsSourcesViewModel = koinViewModel(),
     blockedContentViewModel: BlockedContentViewModel = koinViewModel(),
 ) {
+    val desktopControls = LocalDesktopControls.current
     val platformContext = LocalPlatformContext.current
     val localDensity = LocalDensity.current
     val uriHandler = LocalUriHandler.current
@@ -1817,6 +1821,7 @@ fun SettingScreen(
             }
             item(key = "playback") {
                 SettingGroup(title = stringResource(Res.string.playback)) {
+                    desktopControls?.let { DesktopOutputGain(it) }
                     // Under Playback rather than Audio because that whole group sits inside an
                     // Android-only branch — "Open system equalizer" is an Android feature — and this
                     // one is on both platforms: mpv's `af` chain on Desktop, an AudioProcessor in the
@@ -2483,6 +2488,9 @@ fun SettingScreen(
                         switch = (amAnimatedArtwork to { viewModel.setAMAnimatedArtwork(it) }),
                     )
                 }
+            }
+            if (desktopControls != null) {
+                item(key = "companion_api") { DesktopCompanionSettings(desktopControls) }
             }
             item(key = "discord") {
                 SettingGroup(title = stringResource(Res.string.discord_integration)) {

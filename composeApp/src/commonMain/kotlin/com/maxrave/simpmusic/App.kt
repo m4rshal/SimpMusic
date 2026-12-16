@@ -35,6 +35,7 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import com.maxrave.simpmusic.ui.navigation.destination.home.SettingsDestination
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -166,9 +167,18 @@ fun App(
     // already leaves room above the panels, and 8dp more under it put twice the space below the
     // title as above it.
     desktopPanelTop: Dp = 8.dp,
+    openDesktopSettings: Boolean = false,
+    onDesktopSettingsOpened: () -> Unit = {},
 ) {
     val windowSize = currentWindowAdaptiveInfo().windowSizeClass
     val navController = rememberNavController()
+    LaunchedEffect(openDesktopSettings) {
+        if (openDesktopSettings) {
+            navController.currentBackStackEntryFlow.first()
+            navController.navigate(SettingsDestination) { launchSingleTop = true }
+            onDesktopSettingsOpened()
+        }
+    }
     val isDesktopShell = getPlatform() == Platform.Desktop
 
     val sleepTimerState by viewModel.sleepTimerState.collectAsStateWithLifecycle()

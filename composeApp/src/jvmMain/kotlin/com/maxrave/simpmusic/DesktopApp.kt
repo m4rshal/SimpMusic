@@ -1,5 +1,9 @@
 package com.maxrave.simpmusic
 
+import androidx.compose.runtime.CompositionLocalProvider
+import com.maxrave.simpmusic.ui.component.DesktopControls
+import com.maxrave.simpmusic.ui.component.LocalDesktopControls
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -348,6 +352,20 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
                 size = DpSize(1500.dp, 860.dp),
             )
         var isVisible by remember { mutableStateOf(true) }
+        var openSettings by remember { mutableStateOf(false) }
+        var gain by remember { mutableStateOf(System.getProperty("simpmusic.desktop.outputLimit", "25").toIntOrNull()?.coerceIn(1, 100) ?: 25) }
+        val companionState = companion?.snapshot?.collectAsState()?.value
+        val controls = companionState?.let { snapshot ->
+            DesktopControls(gain, snapshot.enabled, snapshot.port, snapshot.status,
+                setGain = { limit ->
+                    outputPreferences?.putInt("outputLimit", limit)
+                    System.setProperty("simpmusic.desktop.outputLimit", limit.toString())
+                    gain = limit
+                    sharedViewModel.onUIEvent(com.maxrave.simpmusic.viewModel.UIEvent.UpdateVolume(sharedViewModel.controllerState.value.volume))
+                },
+                configure = { enabled, port -> companion?.applySettings(enabled, port) },
+            )
+        }
         val showNotificationPermissionDialog by
             desktopNotificationManager.shouldShowPermissionDialog.collectAsState()
         // The single-instance guard now runs before startKoin (top of
@@ -412,32 +430,11 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
             }
             Divider()
             if (windowsOutputLimit) {
-                Item("Output Gain…") {
-                    javax.swing.SwingUtilities.invokeLater {
-                        val current = System.getProperty("simpmusic.desktop.outputLimit", "25").toIntOrNull()?.coerceIn(1, 100) ?: 25
-                        val slider = javax.swing.JSlider(1, 100, current).apply {
-                            majorTickSpacing = 25
-                            paintTicks = true
-                            paintLabels = true
-                        }
-                        val valueLabel = javax.swing.JLabel("Output Gain: $current%")
-                        slider.addChangeListener { valueLabel.text = "Output Gain: ${slider.value}%" }
-                        val panel = javax.swing.JPanel(java.awt.BorderLayout()).apply {
-                            add(valueLabel, java.awt.BorderLayout.NORTH)
-                            add(slider, java.awt.BorderLayout.CENTER)
-                        }
-                        if (javax.swing.JOptionPane.showConfirmDialog(null, panel, "SimpMusic — Output Gain", javax.swing.JOptionPane.OK_CANCEL_OPTION) == javax.swing.JOptionPane.OK_OPTION) {
-                            val limit = slider.value
-                            outputPreferences?.putInt("outputLimit", limit)
-                            System.setProperty("simpmusic.desktop.outputLimit", limit.toString())
-                            sharedViewModel.onUIEvent(com.maxrave.simpmusic.viewModel.UIEvent.UpdateVolume(sharedViewModel.controllerState.value.volume))
-                        }
-                    }
+                Item("Settings…") {
+                    isVisible = true
+                    windowState.isMinimized = false
+                    openSettings = true
                 }
-                Divider()
-            }
-            if (companion != null) {
-                Item("Companion API…") { companion.showSettings() }
                 Divider()
             }
             Item(quitAppString) {
@@ -595,7 +592,10 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
                             .build()
                     imageLoader
                 }
+                CompositionLocalProvider(LocalDesktopControls provides controls) {
                 App(
+                    openDesktopSettings = openSettings,
+                    onDesktopSettingsOpened = { openSettings = false },
                     showDesktopNotificationPermissionDialog = showNotificationPermissionDialog,
                     onDismissDesktopNotificationPermissionDialog =
                         desktopNotificationManager::dismissPermissionDialog,
@@ -604,6 +604,7 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
                     // macOS only; full screen hides the title bar, so the panels get their gap back.
                     desktopPanelTop = if (isMacOS && !DesktopFullscreen.isFullscreen) 0.dp else 8.dp,
                 )
+                }
                 LibrarySyncLoginPrompt(sharedViewModel)
                 ToastHost()
             }

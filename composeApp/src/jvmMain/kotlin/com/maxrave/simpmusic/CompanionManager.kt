@@ -7,7 +7,8 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.security.SecureRandom
 import java.util.Base64
-import javax.swing.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** Windows-only local discovery; credentials never enter the settings dialog. */
 internal class CompanionManager(private val model: SharedViewModel) : AutoCloseable {
@@ -23,6 +24,9 @@ internal class CompanionManager(private val model: SharedViewModel) : AutoClosea
     private var server: CompanionServer? = null
     private var closed = false
     private var status = "Stopped"
+    internal data class Snapshot(val enabled: Boolean, val port: Int, val status: String)
+    private val _snapshot = MutableStateFlow(Snapshot(enabled, port, status))
+    val snapshot = _snapshot.asStateFlow()
 
     private fun persist() {
         Files.createDirectories(dir)
@@ -56,28 +60,7 @@ internal class CompanionManager(private val model: SharedViewModel) : AutoClosea
                 if (server != null) "Running" else "Error: unable to start server"
             } else "Stopped"
         } catch (_: Exception) { "Error: unable to save settings" }
-    }
-
-    fun showSettings() {
-        SwingUtilities.invokeLater {
-            val snapshot = synchronized(this) { Triple(enabled, port, status) }
-            val toggle = JCheckBox("Enable Companion API", snapshot.first)
-            val portField = JSpinner(SpinnerNumberModel(snapshot.second, 1024, 65535, 1))
-            val panel = JPanel().apply {
-                layout = BoxLayout(this, BoxLayout.Y_AXIS)
-                add(toggle)
-                add(JLabel("Listen address: 127.0.0.1"))
-                add(JLabel("Port"))
-                add(portField)
-                add(JLabel("Status: ${snapshot.third}"))
-            }
-            if (JOptionPane.showConfirmDialog(null, panel, "SimpMusic — Companion API", JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
-                try { portField.commitEdit() } catch (_: java.text.ParseException) { return@invokeLater }
-                applySettings(toggle.isSelected, (portField.value as Number).toInt())
-                val result = synchronized(this) { status }
-                if (result.startsWith("Error")) JOptionPane.showMessageDialog(null, result, "Companion API", JOptionPane.ERROR_MESSAGE)
-            }
-        }
+        _snapshot.value = Snapshot(enabled, port, status)
     }
 
     @Synchronized
@@ -86,5 +69,6 @@ internal class CompanionManager(private val model: SharedViewModel) : AutoClosea
         server?.close()
         server = null
         status = "Stopped"
+        _snapshot.value = Snapshot(enabled, port, status)
     }
 }
