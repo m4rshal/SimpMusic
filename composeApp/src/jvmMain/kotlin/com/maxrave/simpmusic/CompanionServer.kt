@@ -19,9 +19,8 @@ internal class CompanionServer private constructor(private val server: HttpServe
     }
 
     companion object {
-        fun start(model: SharedViewModel): CompanionServer? {
-            val token = System.getenv("SIMPMUSIC_COMPANION_TOKEN")?.takeIf { it.length >= 32 } ?: return null
-            val port = System.getenv("SIMPMUSIC_COMPANION_PORT")?.toIntOrNull() ?: 9864
+        fun start(model: SharedViewModel, token: String, port: Int): CompanionServer? {
+            if (token.length < 32) return null
             if (port !in 1024..65535) return null
             return runCatching {
                 val server = HttpServer.create(InetSocketAddress("127.0.0.1", port), 8)
