@@ -33,8 +33,8 @@ fun EndOfPage(withoutCredit: Boolean = false) {
                 "@${now().year} " + stringResource(Res.string.app_name) + " " +
                     stringResource(
                         Res.string.version_format,
-                        VersionManager.getVersionName(),
-                    ) + "\nmaxrave-dev",
+                        VersionManager.getDisplayVersionName(),
+                    ) + if (VersionManager.isM4rsBuild()) "\nmaxrave-dev / m4rs Windows Build" else "\nmaxrave-dev",
                 style = typo().bodySmall,
                 textAlign = TextAlign.Center,
                 modifier =
