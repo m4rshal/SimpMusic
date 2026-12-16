@@ -5,7 +5,10 @@ import com.maxrave.simpmusic.BuildKonfig
 object VersionManager {
     private var versionName: String? = null
 
-    fun initialize() {
+    private var windowsFork = false
+
+    fun initialize(isWindowsFork: Boolean = false) {
+        windowsFork = isWindowsFork
         if (versionName == null) {
             versionName =
                 try {
@@ -18,8 +21,13 @@ object VersionManager {
 
     fun getVersionName(): String = removeDevSuffix(versionName ?: String())
 
-    /** True when [tag] names a release newer than this build. */
-    fun isBehind(tag: String): Boolean = isNewerRelease(current = getVersionName(), tag = tag)
+    fun isM4rsBuild(): Boolean = windowsFork
+
+    fun getDisplayVersionName(): String =
+        if (windowsFork) m4rsDisplayVersion(getVersionName(), BuildKonfig.m4rsRevision) else getVersionName()
+
+    /** Official release offers are disabled for the Windows fork until its own updater exists. */
+    fun isBehind(tag: String): Boolean = !windowsFork && isNewerRelease(current = getVersionName(), tag = tag)
 
     private fun removeDevSuffix(versionName: String): String {
         return if (versionName.endsWith("-dev")) {
@@ -28,6 +36,12 @@ object VersionManager {
             versionName
         }
     }
+}
+
+internal fun m4rsDisplayVersion(upstream: String, revision: String): String {
+    // SemVer permits only one '+' separator; retain existing upstream metadata if present.
+    val separator = if ('+' in upstream) "." else "+"
+    return "${upstream}${separator}m4rs.r${revision}"
 }
 
 /**

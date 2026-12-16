@@ -858,6 +858,11 @@ buildkonfig {
             libs.versions.version.code
                 .get()
                 .toInt()
+        val m4rsRevision = providers.gradleProperty("m4rsRevision").get()
+        require(m4rsRevision.matches(Regex("[1-9][0-9]*")) && m4rsRevision.toIntOrNull() != null) {
+            "m4rsRevision must be a positive integer"
+        }
+        buildConfigField(STRING, "m4rsRevision", m4rsRevision)
         buildConfigField(STRING, "versionName", versionName)
         buildConfigField(INT, "versionCode", "$versionCode")
 

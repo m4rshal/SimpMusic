@@ -103,7 +103,7 @@ fun CreditScreen(
 
         // Version
         Text(
-            text = stringResource(Res.string.version_format, VersionManager.getVersionName()),
+            text = stringResource(Res.string.version_format, VersionManager.getDisplayVersionName()),
             style = typo().bodySmall,
             fontSize = scaledSp(13),
         )

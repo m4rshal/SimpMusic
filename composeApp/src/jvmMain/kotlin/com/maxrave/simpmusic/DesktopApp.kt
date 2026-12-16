@@ -226,6 +226,7 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
     if (windowsOutputLimit) {
         System.setProperty("simpmusic.desktop.outputLimit", (outputPreferences?.getInt("outputLimit", 25) ?: 25).coerceIn(1, 100).toString())
     }
+    VersionManager.initialize(isWindowsFork = windowsOutputLimit)
     startKoin {
         loadAllModules(
             AppIdentity(
@@ -248,7 +249,6 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
         }
     changeLanguageNative(language)
 
-    VersionManager.initialize()
     configLastfm(BuildKonfig.lastfmApiKey, BuildKonfig.lastfmSecret)
     if (BuildKonfig.sentryDsn.isNotEmpty()) {
         val installationId = machineId()
