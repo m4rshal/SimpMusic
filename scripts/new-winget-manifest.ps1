@@ -58,7 +58,7 @@ Write-Manifest '.installer' 'installer' @"
 $common
 Installers:
 - Architecture: x64
-  InstallerType: msi
+  InstallerType: wix
   Scope: user
   UpgradeBehavior: install
   InstallerUrl: $(Quote-Yaml $url)
