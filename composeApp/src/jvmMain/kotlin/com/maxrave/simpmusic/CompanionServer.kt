@@ -5,6 +5,8 @@ import com.maxrave.simpmusic.viewModel.UIEvent
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.serialization.json.*
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.net.InetSocketAddress
 import java.security.MessageDigest
 import java.util.concurrent.Executors
@@ -26,9 +28,10 @@ internal class CompanionServer private constructor(private val server: HttpServe
                 server.executor = Executors.newSingleThreadExecutor { task ->
                     Thread(task, "simpmusic-companion").apply { isDaemon = true }
                 }
+                val volumeMemory = VolumeMemory()
                 server.createContext("/api/v1/") { exchange ->
                     try {
-                        handle(exchange, model, token, port)
+                        handle(exchange, model, token, port, volumeMemory)
                     } catch (_: Exception) {
                         runCatching { respond(exchange, 500, buildJsonObject { put("error", "internal_error") }) }
                     } finally {
@@ -43,7 +46,9 @@ internal class CompanionServer private constructor(private val server: HttpServe
             }
         }
 
-        private fun handle(x: HttpExchange, model: SharedViewModel, token: String, port: Int) {
+        private class VolumeMemory(var lastAudible: Float = 1f)
+
+        private fun handle(x: HttpExchange, model: SharedViewModel, token: String, port: Int, volumeMemory: VolumeMemory) {
             fun error(status: Int, reason: String) = respond(x, status, buildJsonObject { put("error", reason) })
             if (x.requestHeaders.getFirst("Host") != "127.0.0.1:$port" || x.requestHeaders.containsKey("Origin")) {
                 return error(403, "forbidden")
@@ -54,6 +59,7 @@ internal class CompanionServer private constructor(private val server: HttpServe
             }
             val path = x.requestURI.path.removePrefix("/api/v1/")
             val state = model.controllerState.value
+            if (state.volume > 0f) volumeMemory.lastAudible = state.volume
             val track = model.nowPlayingScreenData.value
             val timeline = model.timeline.value
             if (x.requestMethod == "GET") {
@@ -68,6 +74,7 @@ internal class CompanionServer private constructor(private val server: HttpServe
                         put("shuffle", state.isShuffle)
                         put("repeat", state.repeatState.toString())
                         put("volume", state.volume)
+                        put("muted", state.volume <= 0f)
                         put("positionMs", timeline.current)
                         put("durationMs", timeline.total)
                         put("nextAvailable", state.isNextAvailable)
@@ -86,6 +93,9 @@ internal class CompanionServer private constructor(private val server: HttpServe
                 "player/shuffle" -> UIEvent.Shuffle
                 "player/repeat" -> UIEvent.Repeat
                 "track/like/toggle" -> UIEvent.ToggleLike
+                "player/mute/toggle" -> UIEvent.UpdateVolume(if (state.volume > 0f) 0f else volumeMemory.lastAudible)
+                "player/volume/up" -> UIEvent.UpdateVolume((state.volume + 0.05f).coerceIn(0f, 1f))
+                "player/volume/down" -> UIEvent.UpdateVolume((state.volume - 0.05f).coerceIn(0f, 1f))
                 "player/seek", "player/volume" -> {
                     val bytes = x.requestBody.readNBytes(1025)
                     if (bytes.size > 1024) return error(413, "body_too_large")
@@ -102,7 +112,13 @@ internal class CompanionServer private constructor(private val server: HttpServe
                 }
                 else -> return error(404, "not_found")
             }
-            model.onUIEvent(event)
+            // Serialize volume changes until the existing UI event has finished dispatching.
+            if (event is UIEvent.UpdateVolume) {
+                val job = model.onUIEvent(event)
+                runBlocking { withTimeout(5000L) { job.join() } }
+            } else {
+                model.onUIEvent(event)
+            }
             respond(x, 202, buildJsonObject { put("status", "accepted") })
         }
 
