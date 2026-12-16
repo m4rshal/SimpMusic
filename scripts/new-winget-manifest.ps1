@@ -40,7 +40,7 @@ if ($actual -ne $display) { throw "MSI version mismatch: expected $display, foun
 if ([guid]$upgradeCode -ne [guid]'b5cba8f3-1756-4f0e-93cb-5b242b771da1') { throw 'Unexpected UpgradeCode.' }
 $dir = Join-Path $root "desktopApp/build/m4rs-windows/winget/manifests/m/m4rshal/SimpMusic/$version"
 New-Item -ItemType Directory -Force $dir | Out-Null
-$schema = '1.10.0'
+$schema = '1.28.0'
 $common = "PackageIdentifier: $id`nPackageVersion: $version"
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 function Write-Manifest([string]$suffix,[string]$type,[string]$body) {
