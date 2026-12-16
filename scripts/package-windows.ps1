@@ -25,6 +25,8 @@ try {
     $coreChanges = @(& git -C core status --porcelain)
     if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect core working tree.' }
     foreach ($change in $coreChanges) {
+        # IDE/compiler output is not a tracked source modification.
+        if ($change -eq '?? media/media-jvm-ui/bin/') { continue }
         if ($change -ne ' M media/media-jvm/src/main/java/com/simpmusic/media_jvm/mpv/MpvPlayer.kt') { throw "Unexpected core change: $change" }
     }
     & "$PSScriptRoot/set-desktop-output-limit.ps1" -Runtime
