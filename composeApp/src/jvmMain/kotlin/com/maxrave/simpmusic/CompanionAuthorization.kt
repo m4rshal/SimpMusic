@@ -24,12 +24,14 @@ internal class CompanionAuthorization(private val file: Path) {
                 o.getValue("version").jsonPrimitive.content), o.getValue("hash").jsonPrimitive.content)
         }.toMutableList()
     }.getOrElse { mutableListOf() }
+    private val clockOrigin = System.nanoTime()
+    private var lastRequest = -10_000L
     private var deadline = 0L
     private var pending: Pending? = null
     private val _state = MutableStateFlow(CompanionAuthorizationState())
     val state = _state.asStateFlow()
     init { publish() }
-    private fun now() = System.nanoTime() / 1_000_000
+    private fun now() = (System.nanoTime() - clockOrigin) / 1_000_000
     private fun hash(token: String) = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8)))
     private fun publish() {
         _state.value = CompanionAuthorizationState(deadline > now(), entries.map { it.identity }, pending?.entry?.identity)
@@ -61,6 +63,8 @@ internal class CompanionAuthorization(private val file: Path) {
         fun error(code: Int, reason: String) = code to buildJsonObject { put("error", reason) }
         if (deadline == 0L) return error(403, "authorization_disabled")
         if (pending != null) return error(409, "authorization_pending")
+        if (now() - lastRequest < 2000) return error(429, "authorization_rate_limited")
+        lastRequest = now()
         fun field(key: String, max: Int): String? = (body[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
             ?.takeIf { it.isNotBlank() && it.length <= max && it.none { ch -> ch.isISOControl() } }
         val id = field("appId", 128)?.takeIf { it.matches(Regex("[a-zA-Z0-9._-]+")) } ?: return error(400, "invalid_id")
