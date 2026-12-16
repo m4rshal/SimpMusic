@@ -37,6 +37,7 @@ import com.maxrave.common.AppIdentity
 import com.maxrave.data.di.loader.loadAllModules
 import com.maxrave.domain.manager.DataStoreManager
 import com.maxrave.domain.mediaservice.handler.MediaPlayerHandler
+import com.maxrave.domain.mediaservice.handler.RepeatState
 import com.maxrave.domain.mediaservice.handler.ToastType
 import com.maxrave.domain.notification.DesktopNotificationManager
 import com.maxrave.domain.repository.LibrarySyncHostRepository
@@ -284,6 +285,11 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
     }
 
     val mediaPlayerHandler by inject<MediaPlayerHandler>(MediaPlayerHandler::class.java)
+    // Windows fork: default to Repeat All, then restore the user's last selection independently of queue restoration.
+    if (outputPreferences != null) {
+        val repeatMode = outputPreferences.getInt("repeatMode", 2).takeIf { it in 0..2 } ?: 2
+        mediaPlayerHandler.player.repeatMode = repeatMode
+    }
     mediaPlayerHandler.showToast = { type ->
         showToast(
             when (type) {
@@ -336,6 +342,23 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
     }
 
     governedApplication {
+        LaunchedEffect(Unit) {
+            if (outputPreferences != null) {
+                mediaPlayerHandler.controlState.collect { state ->
+                    val mode = when (state.repeatState) {
+                        RepeatState.None -> 0
+                        RepeatState.One -> 1
+                        RepeatState.All -> 2
+                    }
+                    if (outputPreferences.getInt("repeatMode", -1) != mode) {
+                        runCatching {
+                            outputPreferences.putInt("repeatMode", mode)
+                            outputPreferences.flush()
+                        }.onFailure { System.err.println("Unable to persist Windows repeat mode") }
+                    }
+                }
+            }
+        }
         val companion = remember { if (windowsOutputLimit) CompanionManager(sharedViewModel) else null }
         DisposableEffect(companion) {
             val legacy = if (companion == null) {
