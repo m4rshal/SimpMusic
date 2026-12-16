@@ -258,7 +258,6 @@ compose.desktop {
                 menu = true
                 menuGroup = "SimpMusic"
                 shortcut = true
-                shortcutPrompt = true
                 upgradeUuid = "b5cba8f3-1756-4f0e-93cb-5b242b771da1"
                 iconFile.set(rootDir.resolve("composeApp/icon/circle_app_icon.ico"))
             }
