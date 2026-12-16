@@ -2,6 +2,20 @@ package com.maxrave.simpmusic.ui.component
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.Canvas
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.StrokeCap
+import com.maxrave.simpmusic.ui.theme.LocalIsDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.Alignment
@@ -26,6 +40,8 @@ internal data class CompanionAuthorizationState(
     val accepting: Boolean = false,
     val authorized: List<CompanionIdentity> = emptyList(),
     val pending: CompanionIdentity? = null,
+    val remainingSeconds: Int = 0,
+    val pendingSeconds: Int = 0,
 )
 
 // Only public configuration and callbacks are exposed to the UI.
@@ -104,6 +120,27 @@ internal fun DesktopOutputGain(controls: DesktopControls) {
     )
 }
 
+private fun countdown(seconds: Int): String =
+    "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+
+@Composable
+private fun RevokeIcon(onClick: () -> Unit) {
+    val color = MaterialTheme.colorScheme.error
+    IconButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = "Revoke access" }) {
+        Canvas(Modifier.width(24.dp).height(24.dp)) {
+            val w = size.width
+            val h = size.height
+            val stroke = 1.7.dp.toPx()
+            fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
+                drawLine(color, Offset(w*x1,h*y1), Offset(w*x2,h*y2), strokeWidth=stroke, cap=StrokeCap.Round)
+            line(.16f,.25f,.84f,.25f)
+            line(.38f,.25f,.38f,.12f); line(.38f,.12f,.62f,.12f); line(.62f,.12f,.62f,.25f)
+            line(.25f,.25f,.31f,.86f); line(.31f,.86f,.69f,.86f); line(.69f,.86f,.75f,.25f)
+            line(.43f,.40f,.43f,.72f); line(.57f,.40f,.57f,.72f)
+        }
+    }
+}
+
 @Composable
 internal fun DesktopCompanionSettings(controls: DesktopControls) {
     var editing by remember { mutableStateOf(false) }
@@ -121,27 +158,42 @@ internal fun DesktopCompanionSettings(controls: DesktopControls) {
             subtitle = "127.0.0.1:${controls.port}",
             onClick = { portText = controls.port.toString(); editing = true },
         )
-        SettingItem(title = "Server Status", subtitle = controls.status)
+        val statusColor = when {
+            controls.status == "Running" -> if (LocalIsDarkTheme.current) Color(0xFF4ADE80) else Color(0xFF16763C)
+            controls.status.startsWith("Error") -> MaterialTheme.colorScheme.error
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+        SettingItem(title = "Server Status", subtitle = controls.status, subtitleColor = statusColor)
         SettingItem(
             title = "Enable Companion Authorization",
-            subtitle = "Automatically closes after approval or five minutes.",
+            subtitle = if (controls.authorization.accepting) "Accepting requests · ${countdown(controls.authorization.remainingSeconds)} remaining" else "Automatically closes after approval or five minutes.",
             isEnable = controls.status == "Running",
             switch = controls.authorization.accepting to controls.openAuthorization,
+            otherView = if (controls.authorization.accepting) ({
+                LinearProgressIndicator(progress = { controls.authorization.remainingSeconds / 300f }, modifier = Modifier.fillMaxWidth())
+            }) else null,
         )
         controls.authorization.pending?.let { request ->
-            SettingItem(title = "Pending Companion", subtitle = "${request.name} · ${request.id} · ${request.version}\nConfirmation code: ${request.code}",
+            SettingItem(title = "Pending Companion", subtitle = "${request.name} · ${request.id} · ${request.version}",
                 otherView = {
-                    Row {
+                    Column {
+                        Text("Confirmation code", style = MaterialTheme.typography.labelMedium)
+                        Text(request.code, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Text("${countdown(controls.authorization.pendingSeconds)} remaining", style = MaterialTheme.typography.bodySmall)
+                        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                         TextButton(onClick = { runCatching { controls.decideAuthorization(request.code, false) }.onFailure { authError = true } }) { Text("Deny") }
                         TextButton(onClick = { runCatching { controls.decideAuthorization(request.code, true) }.onFailure { authError = true } }) { Text("Approve") }
+                        }
                     }
                 })
         }
         SettingItem(title = "Authorized Companions", subtitle = if (controls.authorization.authorized.isEmpty()) "No authorized companions" else "${controls.authorization.authorized.size} authorized")
         controls.authorization.authorized.forEach { companion ->
-            SettingItem(title = companion.name, subtitle = "${companion.id} · ${companion.version}", otherView = {
-                TextButton(onClick = { revokeId = companion.id }) { Text("Revoke access") }
-            })
+            key(companion.id) {
+                SettingItem(title = companion.name, subtitle = "${companion.id} · v${companion.version}", trailingContent = {
+                    RevokeIcon { revokeId = companion.id }
+                })
+            }
         }
         if (controls.enabled && controls.status.startsWith("Error")) {
             SettingItem(title = "Retry connection", subtitle = "Restart the local API server", onClick = { controls.configure(true, controls.port) })
@@ -149,7 +201,7 @@ internal fun DesktopCompanionSettings(controls: DesktopControls) {
     }
     revokeId?.let { id ->
         AlertDialog(onDismissRequest = { revokeId = null }, title = { Text("Revoke access?") },
-            text = { Text("This companion must be authorized again to control playback.") },
+            text = { Text("${controls.authorization.authorized.firstOrNull { it.id == id }?.name ?: id}\nThis companion must be authorized again to control playback.") },
             confirmButton = { TextButton(onClick = { runCatching { controls.revokeAuthorization(id) }.onFailure { authError = true }; revokeId = null }) { Text("Revoke") } },
             dismissButton = { TextButton(onClick = { revokeId = null }) { Text("Cancel") } })
     }

@@ -40,7 +40,15 @@ internal class CompanionAuthorization(private val file: Path) {
     private fun now() = (System.nanoTime() - clockOrigin) / 1_000_000
     private fun hash(token: String) = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8)))
     private fun publish() {
-        _state.value = CompanionAuthorizationState(deadline > now(), entries.map { it.identity }, pending?.entry?.identity)
+        val time = now()
+        fun seconds(until: Long) = ((until - time).coerceAtLeast(0) + 999L).div(1000L).toInt()
+        _state.value = CompanionAuthorizationState(
+            accepting = deadline > time,
+            authorized = entries.map { it.identity },
+            pending = pending?.entry?.identity,
+            remainingSeconds = seconds(deadline),
+            pendingSeconds = pending?.let { seconds(minOf(it.deadline, deadline)) } ?: 0,
+        )
     }
     private fun save(next: List<Entry>) {
         Files.createDirectories(file.parent)
