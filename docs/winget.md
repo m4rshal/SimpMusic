@@ -9,7 +9,7 @@ Package ID: m4rshal.SimpMusic
 - MSI SHA-256: dcdd468a000e30bf98af336b4aec4bd779a305dbb54c19b0d0170302e9e9d2e9
 - WinGet PackageVersion: 2.8.0.1
 - MSI ProductVersion / DisplayVersion: 2.8.1
-- InstallerType: msi
+- InstallerType: wix
 - Scope: user
 - Architecture: x64
 
