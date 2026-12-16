@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$PrepareNatives)
+param([switch]$PrepareNatives, [switch]$Msi)
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT' -or [Environment]::Is64BitOperatingSystem -eq $false -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
     throw 'Run on Windows x64 with x64 PowerShell.'
@@ -12,7 +12,13 @@ try {
     $upstream = $Matches[1]
     $revisionLine = Get-Content 'gradle.properties' | Where-Object { $_ -match '^m4rsRevision\s*=' }
     if ($revisionLine -notmatch '^m4rsRevision\s*=\s*([1-9][0-9]*)\s*$') { throw 'Cannot determine fork revision.' }
-    $version = "$upstream+m4rs.r$($Matches[1])"
+    $revision = [int]$Matches[1]
+    $version = "$upstream+m4rs.r$revision"
+    if ($Msi) {
+        if (-not (Get-Command candle.exe -ErrorAction SilentlyContinue) -or -not (Get-Command light.exe -ErrorAction SilentlyContinue)) {
+            throw 'MSI requires WiX 3.x candle.exe and light.exe on PATH.'
+        }
+    }
     $name = "SimpMusic-v$version-windows-x64"
     $core = & git -C core rev-parse HEAD
     if ($LASTEXITCODE -ne 0) { throw 'Initialize core submodule first.' }
@@ -67,4 +73,21 @@ try {
     "$hash  $name.zip" | Set-Content -LiteralPath "$zip.sha256" -Encoding ASCII
     Write-Host "Package: $zip"
     Write-Host "SHA256: $hash"
+    if ($Msi) {
+        $msiDir = Join-Path $root 'desktopApp/build/compose/binaries/main/msi'
+        # Remove only previous generated MSI outputs so a stale package cannot pass.
+        if (Test-Path $msiDir) {
+            Get-ChildItem -LiteralPath $msiDir -File -Filter '*.msi' | Remove-Item -Force
+        }
+        & .\gradlew.bat :desktopApp:packageMsi --no-configuration-cache
+        if ($LASTEXITCODE -ne 0) { throw 'MSI build failed.' }
+        $packages = @(Get-ChildItem -LiteralPath $msiDir -File -Filter '*.msi')
+        if ($packages.Count -ne 1) { throw "Expected one MSI, found $($packages.Count)." }
+        $msi = Join-Path $out "$name.msi"
+        Copy-Item -LiteralPath $packages[0].FullName -Destination $msi -Force
+        $msiHash = (Get-FileHash -LiteralPath $msi -Algorithm SHA256).Hash.ToLowerInvariant()
+        "$msiHash  $name.msi" | Set-Content -LiteralPath "$msi.sha256" -Encoding ASCII
+        Write-Host "Installer: $msi"
+        Write-Host "MSI SHA256: $msiHash"
+    }
 } finally { Pop-Location }

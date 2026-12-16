@@ -244,6 +244,22 @@ compose.desktop {
                     libs.versions.version.name
                         .get()
                         .removeSuffix("-hf")
+                // MSI ProductVersion is numeric and must increase across fork releases.
+                val upstreamParts = libs.versions.version.name.get().removeSuffix("-hf").split(".")
+                require(upstreamParts.size == 3 && upstreamParts.all { it.toIntOrNull() != null })
+                val major = upstreamParts[0].toInt()
+                val minor = upstreamParts[1].toInt()
+                val patch = upstreamParts[2].toInt()
+                val revision = providers.gradleProperty("m4rsRevision").get().toInt()
+                require(major in 0..255 && minor in 0..255 && patch in 0..64 && revision in 1..999)
+                msiPackageVersion = "$major.$minor.${patch * 1000 + revision}"
+                perUserInstall = true
+                dirChooser = true
+                menu = true
+                menuGroup = "SimpMusic"
+                shortcut = true
+                shortcutPrompt = true
+                upgradeUuid = "b5cba8f3-1756-4f0e-93cb-5b242b771da1"
                 iconFile.set(rootDir.resolve("composeApp/icon/circle_app_icon.ico"))
             }
             linux {
