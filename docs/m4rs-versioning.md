@@ -12,3 +12,39 @@ Windows独自版の表示形式は `{upstream-version}+m4rs.r{revision}`。初�
 ## QA
 
 WindowsでSettingsとCredit画面の表示が一致し、上流更新通知が出ないこと、既存設定・Companion APIが維持されることを確認する。
+
+## WinGet
+
+Windows独自版のWinGet PackageVersionは、上流バージョンとm4rs Revisionを4要素の数値に変換する。
+
+- Upstream: 2.8.0
+- m4rs Revision: 1
+- WinGet PackageVersion: 2.8.0.1
+- MSI ProductVersion / DisplayVersion: 2.8.1
+- Git tag: v2.8.0+m4rs.r1
+
+MSIのProductVersionは3要素の数値制限があるため、末尾を patch × 1000 + revision とする。WinGetのPackageVersionは4要素のままにして更新順序を維持する。マニフェストのAppsAndFeaturesEntriesには実MSIから取得したProductCode、UpgradeCode、DisplayVersionを記録する。
+
+### 生成・検証
+
+Windows x64上でMSIを生成した後、次を実行する。
+
+    .\scripts\new-winget-manifest.ps1 -MsiPath .\desktopApp\build\m4rs-windows\SimpMusic-v2.8.0+m4rs.r1-windows-x64.msi
+
+    winget validate --manifest .\desktopApp\build\m4rs-windows\winget\manifests\m\m4rshal\SimpMusic\2.8.0.1
+
+生成物はbuild配下に置き、SimpMusic本体のソース管理には含めない。MSIのProductCode、UpgradeCode、ProductVersionとSHA-256は毎回実ファイルから取得する。
+
+### 公式WinGetへの提出
+
+GitHub Releaseのdraftを公開し、タグv2.8.0+m4rs.r1のMSI URLが取得可能になってから提出する。draft中のuntagged URLは使わない。
+
+    wingetcreate new "https://github.com/m4rshal/SimpMusic/releases/download/v2.8.0%2Bm4rs.r1/SimpMusic-v2.8.0%2Bm4rs.r1-windows-x64.msi" --out .\winget-submit
+
+WinGetコミュニティリポジトリはversion / installer / defaultLocaleの3ファイル構成を受け付ける。PRは1パッケージ・1バージョンに限定する。審査・マージ後は次のコマンドで利用できる。
+
+    winget install --id m4rshal.SimpMusic -e
+    winget upgrade --id m4rshal.SimpMusic -e
+    winget uninstall --id m4rshal.SimpMusic -e
+
+ローカルマニフェストのinstallはLocalManifestFiles設定が必要で、管理者権限での有効化が要求される。公式リポジトリに登録された後はこの設定は不要。
