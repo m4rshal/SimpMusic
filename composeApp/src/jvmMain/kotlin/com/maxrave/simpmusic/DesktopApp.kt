@@ -327,6 +327,10 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
     }
 
     governedApplication {
+        DisposableEffect(Unit) {
+            val companion = CompanionServer.start(sharedViewModel)
+            onDispose { companion?.close() }
+        }
         // Main Window
         val windowState =
             rememberWindowState(
