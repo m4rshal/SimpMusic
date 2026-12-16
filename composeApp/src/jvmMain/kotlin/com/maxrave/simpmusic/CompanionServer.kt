@@ -63,6 +63,12 @@ internal class CompanionServer private constructor(private val server: HttpServe
                 return respond(x, status, result)
             }
             val authorization = x.requestHeaders.getFirst("Authorization").orEmpty()
+            if (path == "auth/status" && registry != null) {
+                if (x.requestMethod != "GET") return error(405, "method_not_allowed")
+                val status = registry.requestStatus(authorization)
+                if (status == "unknown") return error(401, "unauthorized")
+                return respond(x, 200, buildJsonObject { put("status", status) })
+            }
             val valid = registry?.valid(authorization) ?: (token != null && MessageDigest.isEqual(authorization.toByteArray(), "Bearer $token".toByteArray()))
             if (!valid) return error(401, "unauthorized")
             val state = model.controllerState.value

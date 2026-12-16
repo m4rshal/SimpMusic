@@ -28,6 +28,12 @@ internal class CompanionAuthorization(private val file: Path) {
     private var lastRequest = -10_000L
     private var deadline = 0L
     private var pending: Pending? = null
+    private data class Outcome(val status: String, val expires: Long)
+    private val outcomes = mutableMapOf<String, Outcome>()
+    private fun finish(status: String) {
+        pending?.let { outcomes[it.entry.hash] = Outcome(status, now() + 120_000) }
+        pending = null
+    }
     private val _state = MutableStateFlow(CompanionAuthorizationState())
     val state = _state.asStateFlow()
     init { publish() }
@@ -49,13 +55,14 @@ internal class CompanionAuthorization(private val file: Path) {
         } finally { Files.deleteIfExists(temp) }
     }
     @Synchronized fun expire() {
-        if (deadline <= now()) { deadline = 0; pending = null }
-        if (pending?.let { it.deadline <= now() } == true) pending = null
+        outcomes.entries.removeAll { it.value.expires <= now() }
+        if (deadline <= now()) { deadline = 0; finish("expired") }
+        if (pending?.let { it.deadline <= now() } == true) finish("expired")
         publish()
     }
     @Synchronized fun open(value: Boolean) {
+        finish("cancelled")
         deadline = if (value) now() + 300_000 else 0
-        pending = null
         publish()
     }
     @Synchronized fun request(body: JsonObject): Pair<Int, JsonObject> {
@@ -86,15 +93,25 @@ internal class CompanionAuthorization(private val file: Path) {
             entries.clear(); entries.addAll(next)
             deadline = 0
         }
-        pending = null
+        finish(if (allow) "approved" else "denied")
         publish()
     }
     @Synchronized fun revoke(id: String) {
         val next = entries.filterNot { it.identity.id == id }
         save(next)
         entries.clear(); entries.addAll(next)
-        if (pending?.entry?.identity?.id == id) pending = null
+        if (pending?.entry?.identity?.id == id) finish("cancelled")
         publish()
+    }
+    @Synchronized fun requestStatus(header: String): String {
+        expire()
+        if (!header.startsWith("Bearer ")) return "unknown"
+        val token = header.removePrefix("Bearer ")
+        if (token.length != 43) return "unknown"
+        if (valid(header)) return "approved"
+        val digest = hash(token)
+        if (pending?.entry?.hash == digest) return "pending"
+        return outcomes[digest]?.status?.takeUnless { it == "approved" } ?: "unknown"
     }
     @Synchronized fun valid(header: String): Boolean {
         if (!header.startsWith("Bearer ")) return false
