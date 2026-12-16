@@ -1,0 +1,117 @@
+package com.maxrave.simpmusic
+
+import com.maxrave.simpmusic.viewModel.SharedViewModel
+import com.maxrave.simpmusic.viewModel.UIEvent
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import kotlinx.serialization.json.*
+import java.net.InetSocketAddress
+import java.security.MessageDigest
+import java.util.concurrent.Executors
+
+/** Opt-in local controller. Never exposes account credentials or enables CORS. */
+internal class CompanionServer private constructor(private val server: HttpServer) : AutoCloseable {
+    override fun close() {
+        server.stop(0)
+        (server.executor as java.util.concurrent.ExecutorService).shutdownNow()
+    }
+
+    companion object {
+        fun start(model: SharedViewModel): CompanionServer? {
+            val token = System.getenv("SIMPMUSIC_COMPANION_TOKEN")?.takeIf { it.length >= 32 } ?: return null
+            val port = System.getenv("SIMPMUSIC_COMPANION_PORT")?.toIntOrNull() ?: 9864
+            if (port !in 1024..65535) return null
+            return runCatching {
+                val server = HttpServer.create(InetSocketAddress("127.0.0.1", port), 8)
+                server.executor = Executors.newSingleThreadExecutor { task ->
+                    Thread(task, "simpmusic-companion").apply { isDaemon = true }
+                }
+                server.createContext("/api/v1/") { exchange ->
+                    try {
+                        handle(exchange, model, token, port)
+                    } catch (_: Exception) {
+                        runCatching { respond(exchange, 500, buildJsonObject { put("error", "internal_error") }) }
+                    } finally {
+                        exchange.close()
+                    }
+                }
+                server.start()
+                CompanionServer(server)
+            }.getOrElse {
+                System.err.println("SimpMusic Companion API failed to start")
+                null
+            }
+        }
+
+        private fun handle(x: HttpExchange, model: SharedViewModel, token: String, port: Int) {
+            fun error(status: Int, reason: String) = respond(x, status, buildJsonObject { put("error", reason) })
+            if (x.requestHeaders.getFirst("Host") != "127.0.0.1:$port" || x.requestHeaders.containsKey("Origin")) {
+                return error(403, "forbidden")
+            }
+            val authorization = x.requestHeaders.getFirst("Authorization").orEmpty()
+            if (!MessageDigest.isEqual(authorization.toByteArray(), "Bearer $token".toByteArray())) {
+                return error(401, "unauthorized")
+            }
+            val path = x.requestURI.path.removePrefix("/api/v1/")
+            val state = model.controllerState.value
+            val track = model.nowPlayingScreenData.value
+            val timeline = model.timeline.value
+            if (x.requestMethod == "GET") {
+                val result = when (path) {
+                    "health" -> buildJsonObject { put("status", "ok"); put("apiVersion", 1) }
+                    "player" -> buildJsonObject {
+                        put("title", track.nowPlayingTitle)
+                        put("artist", track.artistName)
+                        put("artworkUrl", track.thumbnailURL?.let { JsonPrimitive(it) } ?: JsonNull)
+                        put("playing", state.isPlaying)
+                        put("liked", state.isLiked)
+                        put("shuffle", state.isShuffle)
+                        put("repeat", state.repeatState.toString())
+                        put("volume", state.volume)
+                        put("positionMs", timeline.current)
+                        put("durationMs", timeline.total)
+                        put("nextAvailable", state.isNextAvailable)
+                        put("previousAvailable", state.isPreviousAvailable)
+                    }
+                    else -> return error(404, "not_found")
+                }
+                return respond(x, 200, result)
+            }
+            if (x.requestMethod != "POST") return error(405, "method_not_allowed")
+            if (track.nowPlayingTitle.isBlank()) return error(409, "no_track")
+            val event = when (path) {
+                "player/toggle" -> UIEvent.PlayPause
+                "player/next" -> UIEvent.Next
+                "player/previous" -> UIEvent.Previous
+                "player/shuffle" -> UIEvent.Shuffle
+                "player/repeat" -> UIEvent.Repeat
+                "track/like/toggle" -> UIEvent.ToggleLike
+                "player/seek", "player/volume" -> {
+                    val bytes = x.requestBody.readNBytes(1025)
+                    if (bytes.size > 1024) return error(413, "body_too_large")
+                    val value = runCatching {
+                        Json.parseToJsonElement(bytes.decodeToString()).jsonObject["value"]?.jsonPrimitive?.floatOrNull
+                    }.getOrNull()?.takeIf { it.isFinite() } ?: return error(400, "invalid_value")
+                    if (path == "player/seek") {
+                        if (value !in 0f..100f || timeline.total <= 0L) return error(400, "invalid_seek")
+                        UIEvent.UpdateProgress(value)
+                    } else {
+                        if (value !in 0f..1f) return error(400, "invalid_volume")
+                        UIEvent.UpdateVolume(value)
+                    }
+                }
+                else -> return error(404, "not_found")
+            }
+            model.onUIEvent(event)
+            respond(x, 202, buildJsonObject { put("status", "accepted") })
+        }
+
+        private fun respond(x: HttpExchange, status: Int, body: JsonObject) {
+            val bytes = body.toString().toByteArray(Charsets.UTF_8)
+            x.responseHeaders.set("Content-Type", "application/json; charset=utf-8")
+            x.responseHeaders.set("Cache-Control", "no-store")
+            x.sendResponseHeaders(status, bytes.size.toLong())
+            x.responseBody.use { it.write(bytes) }
+        }
+    }
+}
