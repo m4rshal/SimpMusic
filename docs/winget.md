@@ -41,8 +41,21 @@ MSIからProductCode、UpgradeCode、ProductVersion、SHA-256を読み取り、t
 
 ## 公式提出
 
-Releaseを公開した後にURLとSHA-256を再確認し、wingetcreateで提出する。
+Releaseを公開した後、tag URLから初回パッケージを作成する。
 
-    wingetcreate submit --prtitle "New version: m4rshal.SimpMusic 2.8.0.1" .\desktopApp\build\m4rs-windows\winget\manifests\m\m4rshal\SimpMusic\2.8.0.1\m4rshal.SimpMusic.yaml
+    wingetcreate new "https://github.com/m4rshal/SimpMusic/releases/download/v2.8.0%2Bm4rs.r1/SimpMusic-v2.8.0%2Bm4rs.r1-windows-x64.msi" --out .\winget-submit
+
+ウィザードでは次を確認する。
+
+- PackageIdentifier: m4rshal.SimpMusic
+- PackageVersion: 2.8.0.1（MSI ProductVersionの2.8.1ではない）
+- InstallerType: wix（WiXで生成したMSI）
+- Scope: user
+- Architecture: x64
+- DisplayVersion: 2.8.1
+
+MSIからProductCode、UpgradeCode、SHA-256が取得される。生成内容を確認し、最後の提出確認でGitHub PRを作成する。提出前に既存のnew-winget-manifest.ps1で生成した3ファイルと照合し、schema headerとバージョン対応が保持されていることを確認する。
+
+次回以降はwingetcreate updateで既存PackageIdentifierを更新する。wingetcreate submitは既に作成したPRを提出するコマンドであり、新規パッケージの初回提出には使わない。
 
 WinGet Community Repositoryは1 PRにつき1 package versionのmanifest setを受け付ける。提出PRのCIでinstaller availability、hash、silent install、uninstall detectionが検証される。
