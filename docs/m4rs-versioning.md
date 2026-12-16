@@ -39,7 +39,7 @@ Windows x64上でMSIを生成した後、次を実行する。
 
 GitHub Releaseのdraftを公開し、タグv2.8.0+m4rs.r1のMSI URLが取得可能になってから提出する。draft中のuntagged URLは使わない。
 
-    wingetcreate submit --prtitle "New version: m4rshal.SimpMusic 2.8.0.1" .\desktopApp\build\m4rs-windows\winget\manifests\m\m4rshal\SimpMusic\2.8.0.1\m4rshal.SimpMusic.yaml
+    wingetcreate new "https://github.com/m4rshal/SimpMusic/releases/download/v2.8.0%2Bm4rs.r1/SimpMusic-v2.8.0%2Bm4rs.r1-windows-x64.msi" --out .\winget-submit
 
 WinGetコミュニティリポジトリはversion / installer / defaultLocaleの3ファイル構成を受け付ける。PRは1パッケージ・1バージョンに限定する。審査・マージ後は次のコマンドで利用できる。
 
