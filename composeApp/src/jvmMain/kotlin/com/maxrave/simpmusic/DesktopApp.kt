@@ -217,6 +217,11 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
     configDiscord(BuildKonfig.discordClientId)
 
     // Initialize Koin ONCE before application starts
+    val windowsOutputLimit = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
+    val outputPreferences = if (windowsOutputLimit) java.util.prefs.Preferences.userRoot().node("com/m4rshal/simpmusic/desktop") else null
+    if (windowsOutputLimit) {
+        System.setProperty("simpmusic.desktop.outputLimit", (outputPreferences?.getInt("outputLimit", 25) ?: 25).coerceIn(1, 100).toString())
+    }
     startKoin {
         loadAllModules(
             AppIdentity(
@@ -400,6 +405,31 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
                 }
             }
             Divider()
+            if (windowsOutputLimit) {
+                Item("Output Gain…") {
+                    javax.swing.SwingUtilities.invokeLater {
+                        val current = System.getProperty("simpmusic.desktop.outputLimit", "25").toIntOrNull()?.coerceIn(1, 100) ?: 25
+                        val slider = javax.swing.JSlider(1, 100, current).apply {
+                            majorTickSpacing = 25
+                            paintTicks = true
+                            paintLabels = true
+                        }
+                        val valueLabel = javax.swing.JLabel("Output Gain: $current%")
+                        slider.addChangeListener { valueLabel.text = "Output Gain: ${slider.value}%" }
+                        val panel = javax.swing.JPanel(java.awt.BorderLayout()).apply {
+                            add(valueLabel, java.awt.BorderLayout.NORTH)
+                            add(slider, java.awt.BorderLayout.CENTER)
+                        }
+                        if (javax.swing.JOptionPane.showConfirmDialog(null, panel, "SimpMusic — Output Gain", javax.swing.JOptionPane.OK_CANCEL_OPTION) == javax.swing.JOptionPane.OK_OPTION) {
+                            val limit = slider.value
+                            outputPreferences?.putInt("outputLimit", limit)
+                            System.setProperty("simpmusic.desktop.outputLimit", limit.toString())
+                            sharedViewModel.onUIEvent(com.maxrave.simpmusic.viewModel.UIEvent.UpdateVolume(sharedViewModel.controllerState.value.volume))
+                        }
+                    }
+                }
+                Divider()
+            }
             Item(quitAppString) {
                 mediaPlayerHandler.release()
                 Sentry.endSession()
