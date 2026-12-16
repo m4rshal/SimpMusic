@@ -332,9 +332,15 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
     }
 
     governedApplication {
-        DisposableEffect(Unit) {
-            val companion = CompanionServer.start(sharedViewModel)
-            onDispose { companion?.close() }
+        val companion = remember { if (windowsOutputLimit) CompanionManager(sharedViewModel) else null }
+        DisposableEffect(companion) {
+            val legacy = if (companion == null) {
+                System.getenv("SIMPMUSIC_COMPANION_TOKEN")?.let {
+                    CompanionServer.start(sharedViewModel, it, System.getenv("SIMPMUSIC_COMPANION_PORT")?.toIntOrNull() ?: 9864)
+                }
+            } else null
+            companion?.applySettings()
+            onDispose { companion?.close(); legacy?.close() }
         }
         // Main Window
         val windowState =
@@ -430,7 +436,12 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
                 }
                 Divider()
             }
+            if (companion != null) {
+                Item("Companion API…") { companion.showSettings() }
+                Divider()
+            }
             Item(quitAppString) {
+                companion?.close()
                 mediaPlayerHandler.release()
                 Sentry.endSession()
                 exitApplication()
