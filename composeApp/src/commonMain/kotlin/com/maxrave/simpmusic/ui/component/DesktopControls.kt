@@ -21,6 +21,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import kotlin.math.roundToInt
 
+internal data class CompanionIdentity(val id: String, val name: String, val version: String, val code: String = "")
+internal data class CompanionAuthorizationState(
+    val accepting: Boolean = false,
+    val authorized: List<CompanionIdentity> = emptyList(),
+    val pending: CompanionIdentity? = null,
+)
+
 // Only public configuration and callbacks are exposed to the UI.
 internal data class DesktopControls(
     val gain: Int,
@@ -30,6 +37,10 @@ internal data class DesktopControls(
     val previewGain: (Int) -> Unit,
     val setGain: (Int) -> Unit,
     val configure: (Boolean, Int) -> Unit,
+    val authorization: CompanionAuthorizationState,
+    val openAuthorization: (Boolean) -> Unit,
+    val decideAuthorization: (String, Boolean) -> Unit,
+    val revokeAuthorization: (String) -> Unit,
 )
 
 internal val LocalDesktopControls = compositionLocalOf<DesktopControls?> { null }
@@ -97,6 +108,8 @@ internal fun DesktopOutputGain(controls: DesktopControls) {
 internal fun DesktopCompanionSettings(controls: DesktopControls) {
     var editing by remember { mutableStateOf(false) }
     var portText by remember { mutableStateOf("") }
+    var revokeId by remember { mutableStateOf<String?>(null) }
+    var authError by remember { mutableStateOf(false) }
     SettingGroup(title = "Companion API") {
         SettingItem(
             title = "Enable Companion API",
@@ -109,9 +122,41 @@ internal fun DesktopCompanionSettings(controls: DesktopControls) {
             onClick = { portText = controls.port.toString(); editing = true },
         )
         SettingItem(title = "Server Status", subtitle = controls.status)
+        SettingItem(
+            title = "Enable Companion Authorization",
+            subtitle = "Automatically closes after approval or five minutes.",
+            isEnable = controls.status == "Running",
+            switch = controls.authorization.accepting to controls.openAuthorization,
+        )
+        controls.authorization.pending?.let { request ->
+            SettingItem(title = "Pending Companion", subtitle = "${request.name} · ${request.id} · ${request.version}\nConfirmation code: ${request.code}",
+                otherView = {
+                    Row {
+                        TextButton(onClick = { runCatching { controls.decideAuthorization(request.code, false) }.onFailure { authError = true } }) { Text("Deny") }
+                        TextButton(onClick = { runCatching { controls.decideAuthorization(request.code, true) }.onFailure { authError = true } }) { Text("Approve") }
+                    }
+                })
+        }
+        SettingItem(title = "Authorized Companions", subtitle = if (controls.authorization.authorized.isEmpty()) "No authorized companions" else "${controls.authorization.authorized.size} authorized")
+        controls.authorization.authorized.forEach { companion ->
+            SettingItem(title = companion.name, subtitle = "${companion.id} · ${companion.version}", otherView = {
+                TextButton(onClick = { revokeId = companion.id }) { Text("Revoke access") }
+            })
+        }
         if (controls.enabled && controls.status.startsWith("Error")) {
             SettingItem(title = "Retry connection", subtitle = "Restart the local API server", onClick = { controls.configure(true, controls.port) })
         }
+    }
+    revokeId?.let { id ->
+        AlertDialog(onDismissRequest = { revokeId = null }, title = { Text("Revoke access?") },
+            text = { Text("This companion must be authorized again to control playback.") },
+            confirmButton = { TextButton(onClick = { runCatching { controls.revokeAuthorization(id) }.onFailure { authError = true }; revokeId = null }) { Text("Revoke") } },
+            dismissButton = { TextButton(onClick = { revokeId = null }) { Text("Cancel") } })
+    }
+    if (authError) {
+        AlertDialog(onDismissRequest = { authError = false }, title = { Text("Authorization error") },
+            text = { Text("Unable to save authorization settings.") },
+            confirmButton = { TextButton(onClick = { authError = false }) { Text("OK") } })
     }
     if (editing) {
         val valid = portText.toIntOrNull()?.let { it in 1024..65535 } == true

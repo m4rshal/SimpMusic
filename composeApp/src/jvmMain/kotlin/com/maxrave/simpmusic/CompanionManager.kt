@@ -15,10 +15,8 @@ internal class CompanionManager(private val model: SharedViewModel) : AutoClosea
     private val dir = Path.of(System.getenv("LOCALAPPDATA") ?: System.getProperty("user.home"), "m4rshal", "SimpMusic")
     private val file = dir.resolve("companion.json")
     private val stored = runCatching { Json.parseToJsonElement(Files.readString(file)).jsonObject }.getOrNull()
-    private val environmentToken = System.getenv("SIMPMUSIC_COMPANION_TOKEN")?.takeIf { it.length >= 32 && it.none { c -> c.isWhitespace() } }
-    private val token = environmentToken ?: stored?.get("token")?.jsonPrimitive?.contentOrNull?.takeIf { it.length >= 32 && it.none { c -> c.isWhitespace() } }
-        ?: Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also { SecureRandom().nextBytes(it) })
-    private var enabled = environmentToken != null || (stored?.get("enabled")?.jsonPrimitive?.booleanOrNull ?: false)
+    val authorization = CompanionAuthorization(dir.resolve("authorized-companions.json"))
+    private var enabled = stored?.get("enabled")?.jsonPrimitive?.booleanOrNull ?: false
     private var port = System.getenv("SIMPMUSIC_COMPANION_PORT")?.toIntOrNull()?.takeIf { it in 1024..65535 }
         ?: stored?.get("port")?.jsonPrimitive?.intOrNull?.takeIf { it in 1024..65535 } ?: 9864
     private var server: CompanionServer? = null
@@ -35,7 +33,7 @@ internal class CompanionManager(private val model: SharedViewModel) : AutoClosea
             Files.writeString(temp, buildJsonObject {
                 put("enabled", enabled)
                 put("port", port)
-                put("token", token)
+                put("authVersion", 2)
             }.toString())
             try {
                 Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
@@ -49,6 +47,7 @@ internal class CompanionManager(private val model: SharedViewModel) : AutoClosea
     fun applySettings(nextEnabled: Boolean = enabled, nextPort: Int = port) {
         if (closed) return
         require(nextPort in 1024..65535)
+        authorization.open(false)
         server?.close()
         server = null
         enabled = nextEnabled
@@ -56,7 +55,7 @@ internal class CompanionManager(private val model: SharedViewModel) : AutoClosea
         status = try {
             persist()
             if (enabled) {
-                server = CompanionServer.start(model, token, port)
+                server = CompanionServer.start(model, null, port, authorization)
                 if (server != null) "Running" else "Error: unable to start server"
             } else "Stopped"
         } catch (_: Exception) { "Error: unable to save settings" }

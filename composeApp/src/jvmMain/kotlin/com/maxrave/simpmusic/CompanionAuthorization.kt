@@ -1,0 +1,102 @@
+package com.maxrave.simpmusic
+
+import com.maxrave.simpmusic.ui.component.CompanionIdentity
+import com.maxrave.simpmusic.ui.component.CompanionAuthorizationState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.json.*
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
+
+/** Local enrollment requires explicit approval; only hashes are persisted on the server. */
+internal class CompanionAuthorization(private val file: Path) {
+    private data class Entry(val identity: CompanionIdentity, val hash: String)
+    private data class Pending(val entry: Entry, val deadline: Long)
+    private val random = SecureRandom()
+    private val entries = runCatching {
+        Json.parseToJsonElement(Files.readString(file)).jsonArray.map { item ->
+            val o = item.jsonObject
+            Entry(CompanionIdentity(o.getValue("id").jsonPrimitive.content, o.getValue("name").jsonPrimitive.content,
+                o.getValue("version").jsonPrimitive.content), o.getValue("hash").jsonPrimitive.content)
+        }.toMutableList()
+    }.getOrElse { mutableListOf() }
+    private var deadline = 0L
+    private var pending: Pending? = null
+    private val _state = MutableStateFlow(CompanionAuthorizationState())
+    val state = _state.asStateFlow()
+    init { publish() }
+    private fun now() = System.nanoTime() / 1_000_000
+    private fun hash(token: String) = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8)))
+    private fun publish() {
+        _state.value = CompanionAuthorizationState(deadline > now(), entries.map { it.identity }, pending?.entry?.identity)
+    }
+    private fun save(next: List<Entry>) {
+        Files.createDirectories(file.parent)
+        val temp = Files.createTempFile(file.parent, "authorized-", ".tmp")
+        try {
+            Files.writeString(temp, buildJsonArray {
+                next.forEach { entry -> add(buildJsonObject {
+                    put("id", entry.identity.id); put("name", entry.identity.name); put("version", entry.identity.version); put("hash", entry.hash)
+                }) }
+            }.toString())
+            Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } finally { Files.deleteIfExists(temp) }
+    }
+    @Synchronized fun expire() {
+        if (deadline <= now()) { deadline = 0; pending = null }
+        if (pending?.let { it.deadline <= now() } == true) pending = null
+        publish()
+    }
+    @Synchronized fun open(value: Boolean) {
+        deadline = if (value) now() + 300_000 else 0
+        pending = null
+        publish()
+    }
+    @Synchronized fun request(body: JsonObject): Pair<Int, JsonObject> {
+        expire()
+        fun error(code: Int, reason: String) = code to buildJsonObject { put("error", reason) }
+        if (deadline == 0L) return error(403, "authorization_disabled")
+        if (pending != null) return error(409, "authorization_pending")
+        fun field(key: String, max: Int): String? = (body[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            ?.takeIf { it.isNotBlank() && it.length <= max && it.none { ch -> ch.isISOControl() } }
+        val id = field("appId", 128)?.takeIf { it.matches(Regex("[a-zA-Z0-9._-]+")) } ?: return error(400, "invalid_id")
+        val name = field("appName", 80) ?: return error(400, "invalid_name")
+        val version = field("appVersion", 32) ?: return error(400, "invalid_version")
+        val token = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also { random.nextBytes(it) })
+        val code = (100000 + random.nextInt(900000)).toString()
+        pending = Pending(Entry(CompanionIdentity(id, name, version, code), hash(token)), now() + 60_000)
+        publish()
+        return 202 to buildJsonObject { put("token", token); put("code", code) }
+    }
+    @Synchronized fun decide(code: String, allow: Boolean) {
+        expire()
+        val candidate = pending?.entry ?: return
+        if (candidate.identity.code != code) return
+        if (allow) {
+            val next = entries.filterNot { it.identity.id == candidate.identity.id } + candidate.copy(identity = candidate.identity.copy(code = ""))
+            save(next)
+            entries.clear(); entries.addAll(next)
+            deadline = 0
+        }
+        pending = null
+        publish()
+    }
+    @Synchronized fun revoke(id: String) {
+        val next = entries.filterNot { it.identity.id == id }
+        save(next)
+        entries.clear(); entries.addAll(next)
+        if (pending?.entry?.identity?.id == id) pending = null
+        publish()
+    }
+    @Synchronized fun valid(header: String): Boolean {
+        if (!header.startsWith("Bearer ")) return false
+        val token = header.removePrefix("Bearer ")
+        if (token.length !in 32..128) return false
+        val digest = hash(token).toByteArray()
+        return entries.any { MessageDigest.isEqual(it.hash.toByteArray(), digest) }
+    }
+}

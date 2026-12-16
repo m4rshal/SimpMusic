@@ -355,6 +355,13 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
         var openSettings by remember { mutableStateOf(false) }
         var gain by remember { mutableStateOf(System.getProperty("simpmusic.desktop.outputLimit", "25").toIntOrNull()?.coerceIn(1, 100) ?: 25) }
         val companionState = companion?.snapshot?.collectAsState()?.value
+        val authState = companion?.authorization?.state?.collectAsState()?.value
+        LaunchedEffect(companion) {
+            if (companion != null) while (true) {
+                companion.authorization.expire()
+                kotlinx.coroutines.delay(1000)
+            }
+        }
         val controls = companionState?.let { snapshot ->
             DesktopControls(gain, snapshot.enabled, snapshot.port, snapshot.status,
                 previewGain = { limit ->
@@ -373,6 +380,10 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
                     }
                 },
                 configure = { enabled, port -> companion?.applySettings(enabled, port) },
+                authorization = authState ?: com.maxrave.simpmusic.ui.component.CompanionAuthorizationState(),
+                openAuthorization = { companion?.authorization?.open(it) },
+                decideAuthorization = { code, allow -> companion?.authorization?.decide(code, allow) },
+                revokeAuthorization = { id -> companion?.authorization?.revoke(id) },
             )
         }
         val showNotificationPermissionDialog by

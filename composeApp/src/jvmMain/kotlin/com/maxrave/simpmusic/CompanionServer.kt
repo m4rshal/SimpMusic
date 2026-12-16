@@ -19,8 +19,8 @@ internal class CompanionServer private constructor(private val server: HttpServe
     }
 
     companion object {
-        fun start(model: SharedViewModel, token: String, port: Int): CompanionServer? {
-            if (token.length < 32) return null
+        fun start(model: SharedViewModel, token: String?, port: Int, registry: CompanionAuthorization? = null): CompanionServer? {
+            if (registry == null && (token == null || token.length < 32)) return null
             if (port !in 1024..65535) return null
             return runCatching {
                 val server = HttpServer.create(InetSocketAddress("127.0.0.1", port), 8)
@@ -30,7 +30,7 @@ internal class CompanionServer private constructor(private val server: HttpServe
                 val volumeMemory = VolumeMemory()
                 server.createContext("/api/v1/") { exchange ->
                     try {
-                        handle(exchange, model, token, port, volumeMemory)
+                        handle(exchange, model, token, port, volumeMemory, registry)
                     } catch (_: Exception) {
                         runCatching { respond(exchange, 500, buildJsonObject { put("error", "internal_error") }) }
                     } finally {
@@ -47,16 +47,24 @@ internal class CompanionServer private constructor(private val server: HttpServe
 
         private class VolumeMemory(var lastAudible: Float = 1f)
 
-        private fun handle(x: HttpExchange, model: SharedViewModel, token: String, port: Int, volumeMemory: VolumeMemory) {
+        private fun handle(x: HttpExchange, model: SharedViewModel, token: String?, port: Int, volumeMemory: VolumeMemory, registry: CompanionAuthorization?) {
             fun error(status: Int, reason: String) = respond(x, status, buildJsonObject { put("error", reason) })
             if (x.requestHeaders.getFirst("Host") != "127.0.0.1:$port" || x.requestHeaders.containsKey("Origin")) {
                 return error(403, "forbidden")
             }
-            val authorization = x.requestHeaders.getFirst("Authorization").orEmpty()
-            if (!MessageDigest.isEqual(authorization.toByteArray(), "Bearer $token".toByteArray())) {
-                return error(401, "unauthorized")
-            }
             val path = x.requestURI.path.removePrefix("/api/v1/")
+            if (path == "auth/request" && registry != null) {
+                if (x.requestMethod != "POST") return error(405, "method_not_allowed")
+                val bytes = x.requestBody.readNBytes(2049)
+                if (bytes.size > 2048) return error(413, "body_too_large")
+                val body = runCatching { Json.parseToJsonElement(bytes.decodeToString()).jsonObject }.getOrNull()
+                    ?: return error(400, "invalid_request")
+                val (status, result) = registry.request(body)
+                return respond(x, status, result)
+            }
+            val authorization = x.requestHeaders.getFirst("Authorization").orEmpty()
+            val valid = registry?.valid(authorization) ?: (token != null && MessageDigest.isEqual(authorization.toByteArray(), "Bearer $token".toByteArray()))
+            if (!valid) return error(401, "unauthorized")
             val state = model.controllerState.value
             if (state.volume > 0f) volumeMemory.lastAudible = state.volume
             val track = model.nowPlayingScreenData.value
