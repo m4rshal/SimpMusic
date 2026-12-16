@@ -52,3 +52,20 @@ ZIP に加え同名の MSI と MSI SHA256 を生成する。ユーザー単位�
 MSI ProductVersion は upstream の major.minor.(patch * 1000 + revision) とし、2.8.0+m4rs.r1 は 2.8.1、r2 は 2.8.2、2.8.1+m4rs.r1 は 2.8.1001 となる。major/minor は 0–255、patch は 0–64、revision は 1–999。範囲外はビルドを拒否する。アプリ表示と配布ファイル名は従来の fork バージョンを維持する。
 
 QA: インストール、起動、再生、ショートカット、アンインストール後のユーザーデータ保持、将来の上位バージョンへの更新を検証する。既存の ZIP は削除しない。実際の MSI の動作および再配布条件は正式公開前に確認する。
+
+## WinGet 標準配布方針
+
+独自アップデーターは実装せず、WinGet を標準更新経路とする。GitHub Releases の MSI / ZIP 手動配布も継続する。
+候補 ID は `m4rshal.SimpMusic`（未登録）。MSI 生成時に実ファイルの ProductCode、UpgradeCode、Manufacturer、ProductVersion、SHA256 から3ファイルの manifest を生成する。
+WinGet PackageVersion は x.y.z.r、MSI DisplayVersion は x.y.(z*1000+r) として対応付ける。
+
+```powershell
+.\scripts\package-windows.ps1 -Msi
+winget validate --manifest .\desktopApp\build\m4rs-windows\winget\manifests\m\m4rshal\SimpMusic\2.8.0.1
+```
+
+生成先 URL は正式リリースまで未公開。公開後に URL とハッシュを確認し、Windows Sandbox 等でローカル manifest のインストール、アンインストール、異なるリビジョン間の更新を試験する。
+ローカル manifest のインストールには WinGet の LocalManifestFiles 設定が必要な場合がある。テスト環境のみで有効化する。
+正式登録は microsoft/winget-pkgs への PR と審査後。現段階では登録・公開・CI の自動送信は行わない。
+
+ロードマップ: 3.0.2 MSI QA → 3.0.3 自動起動 → 3.0.4 クリーン環境検証 → 3.0.5 GitHub Release → 3.1.1 manifest 生成 → 3.1.2 WinGet 実機検証 → 3.1.3 登録 → 3.1.4 CI 自動化。

@@ -89,5 +89,6 @@ try {
         "$msiHash  $name.msi" | Set-Content -LiteralPath "$msi.sha256" -Encoding ASCII
         Write-Host "Installer: $msi"
         Write-Host "MSI SHA256: $msiHash"
+        & "$PSScriptRoot/new-winget-manifest.ps1" -MsiPath $msi
     }
 } finally { Pop-Location }
