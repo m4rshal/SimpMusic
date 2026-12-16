@@ -37,7 +37,8 @@ import com.maxrave.common.AppIdentity
 import com.maxrave.data.di.loader.loadAllModules
 import com.maxrave.domain.manager.DataStoreManager
 import com.maxrave.domain.mediaservice.handler.MediaPlayerHandler
-import com.maxrave.domain.mediaservice.handler.RepeatState
+import com.maxrave.domain.data.player.PlayerConstants
+import com.maxrave.domain.mediaservice.player.MediaPlayerListener
 import com.maxrave.domain.mediaservice.handler.ToastType
 import com.maxrave.domain.notification.DesktopNotificationManager
 import com.maxrave.domain.repository.LibrarySyncHostRepository
@@ -285,10 +286,31 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
     }
 
     val mediaPlayerHandler by inject<MediaPlayerHandler>(MediaPlayerHandler::class.java)
-    // Windows fork: default to Repeat All, then restore the user's last selection independently of queue restoration.
+    // Restore before registering persistence: asynchronous UI callbacks can still contain the old state.
+    val repeatPlayer = mediaPlayerHandler.player
+    fun persistRepeatMode() {
+        val prefs = outputPreferences ?: return
+        synchronized(prefs) {
+            val mode = repeatPlayer.repeatMode
+            if (mode !in 0..2 || prefs.getInt("repeatMode", -1) == mode) return
+            runCatching {
+                prefs.putInt("repeatMode", mode)
+                prefs.flush()
+            }.onFailure { System.err.println("Unable to persist Windows repeat mode: ${it.message}") }
+        }
+    }
     if (outputPreferences != null) {
-        val repeatMode = outputPreferences.getInt("repeatMode", 2).takeIf { it in 0..2 } ?: 2
-        mediaPlayerHandler.player.repeatMode = repeatMode
+        val mode = outputPreferences.getInt("repeatMode", PlayerConstants.REPEAT_MODE_ALL)
+            .takeIf { it in 0..2 } ?: PlayerConstants.REPEAT_MODE_ALL
+        repeatPlayer.repeatMode = mode
+        repeatPlayer.addListener(object : MediaPlayerListener {
+            override fun onRepeatModeChanged(repeatMode: Int) {
+                // Read the live engine, not a possibly delayed callback or UI snapshot.
+                persistRepeatMode()
+            }
+        })
+        persistRepeatMode()
+        System.err.println("Windows repeat mode restored: ${repeatPlayer.repeatMode}")
     }
     mediaPlayerHandler.showToast = { type ->
         showToast(
@@ -342,23 +364,6 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
     }
 
     governedApplication {
-        LaunchedEffect(Unit) {
-            if (outputPreferences != null) {
-                mediaPlayerHandler.controlState.collect { state ->
-                    val mode = when (state.repeatState) {
-                        RepeatState.None -> 0
-                        RepeatState.One -> 1
-                        RepeatState.All -> 2
-                    }
-                    if (outputPreferences.getInt("repeatMode", -1) != mode) {
-                        runCatching {
-                            outputPreferences.putInt("repeatMode", mode)
-                            outputPreferences.flush()
-                        }.onFailure { System.err.println("Unable to persist Windows repeat mode") }
-                    }
-                }
-            }
-        }
         val companion = remember { if (windowsOutputLimit) CompanionManager(sharedViewModel) else null }
         DisposableEffect(companion) {
             val legacy = if (companion == null) {
@@ -482,6 +487,7 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
             }
             Item(quitAppString) {
                 companion?.close()
+                persistRepeatMode()
                 mediaPlayerHandler.release()
                 Sentry.endSession()
                 exitApplication()
