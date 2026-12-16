@@ -197,7 +197,7 @@ compose.desktop {
                 )
             }
             targetFormats(*listTarget.toTypedArray())
-            modules("jdk.unsupported")
+            modules("jdk.unsupported", "jdk.httpserver")
             packageName = "SimpMusic"
             macOS {
                 val formatedDate =
