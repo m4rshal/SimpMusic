@@ -357,11 +357,20 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
         val companionState = companion?.snapshot?.collectAsState()?.value
         val controls = companionState?.let { snapshot ->
             DesktopControls(gain, snapshot.enabled, snapshot.port, snapshot.status,
+                previewGain = { limit ->
+                    if (gain != limit) {
+                        System.setProperty("simpmusic.desktop.outputLimit", limit.toString())
+                        gain = limit
+                        sharedViewModel.onUIEvent(com.maxrave.simpmusic.viewModel.UIEvent.UpdateVolume(sharedViewModel.controllerState.value.volume))
+                    }
+                },
                 setGain = { limit ->
                     outputPreferences?.putInt("outputLimit", limit)
-                    System.setProperty("simpmusic.desktop.outputLimit", limit.toString())
-                    gain = limit
-                    sharedViewModel.onUIEvent(com.maxrave.simpmusic.viewModel.UIEvent.UpdateVolume(sharedViewModel.controllerState.value.volume))
+                    if (gain != limit) {
+                        System.setProperty("simpmusic.desktop.outputLimit", limit.toString())
+                        gain = limit
+                        sharedViewModel.onUIEvent(com.maxrave.simpmusic.viewModel.UIEvent.UpdateVolume(sharedViewModel.controllerState.value.volume))
+                    }
                 },
                 configure = { enabled, port -> companion?.applySettings(enabled, port) },
             )
