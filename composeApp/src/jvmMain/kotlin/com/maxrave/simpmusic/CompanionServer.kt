@@ -96,7 +96,7 @@ internal class CompanionServer private constructor(private val server: HttpServe
                 "player/mute/toggle" -> UIEvent.UpdateVolume(if (state.volume > 0f) 0f else volumeMemory.lastAudible)
                 "player/volume/up" -> UIEvent.UpdateVolume((state.volume + 0.05f).coerceIn(0f, 1f))
                 "player/volume/down" -> UIEvent.UpdateVolume((state.volume - 0.05f).coerceIn(0f, 1f))
-                "player/seek", "player/volume" -> {
+                "player/seek", "player/volume", "player/volume/adjust" -> {
                     val bytes = x.requestBody.readNBytes(1025)
                     if (bytes.size > 1024) return error(413, "body_too_large")
                     val value = runCatching {
@@ -105,6 +105,9 @@ internal class CompanionServer private constructor(private val server: HttpServe
                     if (path == "player/seek") {
                         if (value !in 0f..100f || timeline.total <= 0L) return error(400, "invalid_seek")
                         UIEvent.UpdateProgress(value)
+                    } else if (path == "player/volume/adjust") {
+                        if (value !in -100f..100f || value % 1f != 0f) return error(400, "invalid_step")
+                        UIEvent.UpdateVolume((state.volume + value / 100f).coerceIn(0f, 1f))
                     } else {
                         if (value !in 0f..1f) return error(400, "invalid_volume")
                         UIEvent.UpdateVolume(value)
