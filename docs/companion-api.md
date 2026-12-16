@@ -1,6 +1,6 @@
 # Companion API
 
-Windows: open `Companion API…` from the system tray, enable the server, and choose a port (default 9864). Settings and a generated credential are stored in `%LOCALAPPDATA%\m4rshal\SimpMusic\companion.json`. The Rust plugin reads this file directly; do not expose or commit its contents. The file contains a plaintext local credential protected by the user's directory permissions, not a security boundary against same-user processes. Changes apply without an app restart. The listener is restricted to 127.0.0.1. Developer environment overrides remain supported; on Windows they are persisted by the manager.
+Windows: open Settings (also available from the system tray via `Settings…`), locate the Companion API group, enable the server, and choose a port (default 9864). Settings and a generated credential are stored in `%LOCALAPPDATA%\m4rshal\SimpMusic\companion.json`. The Rust plugin reads this file directly; do not expose or commit its contents. The file contains a plaintext local credential protected by the user's directory permissions, not a security boundary against same-user processes. Changes apply without an app restart. The listener is restricted to 127.0.0.1. Developer environment overrides remain supported; on Windows they are persisted by the manager.
 
 ```powershell
 $env:SIMPMUSIC_COMPANION_TOKEN = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
