@@ -28,6 +28,9 @@ internal class CompanionAuthorization(private val file: Path) {
     private var lastRequest = -10_000L
     private var deadline = 0L
     private var pending: Pending? = null
+    private data class Access(val monotonicMs: Long, val wall: java.time.Instant)
+    private val accesses = mutableMapOf<String, Access>()
+    private val accessFormat = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(java.time.ZoneId.systemDefault())
     private data class Outcome(val status: String, val expires: Long)
     private val outcomes = mutableMapOf<String, Outcome>()
     private fun finish(status: String) {
@@ -44,7 +47,11 @@ internal class CompanionAuthorization(private val file: Path) {
         fun seconds(until: Long) = ((until - time).coerceAtLeast(0) + 999L).div(1000L).toInt()
         _state.value = CompanionAuthorizationState(
             accepting = deadline > time,
-            authorized = entries.map { it.identity },
+            authorized = entries.map { entry ->
+                val access = accesses[entry.hash]
+                entry.identity.copy(online = access != null && time - access.monotonicMs < 5000,
+                    lastAccess = access?.let { accessFormat.format(it.wall) })
+            },
             pending = pending?.entry?.identity,
             remainingSeconds = seconds(deadline),
             pendingSeconds = pending?.let { seconds(minOf(it.deadline, deadline)) } ?: 0,
@@ -99,6 +106,7 @@ internal class CompanionAuthorization(private val file: Path) {
             val next = entries.filterNot { it.identity.id == candidate.identity.id } + candidate.copy(identity = candidate.identity.copy(code = ""))
             save(next)
             entries.clear(); entries.addAll(next)
+            accesses.keys.retainAll(entries.map { it.hash }.toSet())
             deadline = 0
         }
         finish(if (allow) "approved" else "denied")
@@ -116,16 +124,24 @@ internal class CompanionAuthorization(private val file: Path) {
         if (!header.startsWith("Bearer ")) return "unknown"
         val token = header.removePrefix("Bearer ")
         if (token.length != 43) return "unknown"
-        if (valid(header)) return "approved"
+        if (valid(header, recordAccess = false)) return "approved"
         val digest = hash(token)
         if (pending?.entry?.hash == digest) return "pending"
         return outcomes[digest]?.status?.takeUnless { it == "approved" } ?: "unknown"
     }
-    @Synchronized fun valid(header: String): Boolean {
+    @Synchronized fun valid(header: String, recordAccess: Boolean = true): Boolean {
         if (!header.startsWith("Bearer ")) return false
         val token = header.removePrefix("Bearer ")
         if (token.length !in 32..128) return false
         val digest = hash(token).toByteArray()
-        return entries.any { MessageDigest.isEqual(it.hash.toByteArray(), digest) }
+        val entry = entries.firstOrNull { MessageDigest.isEqual(it.hash.toByteArray(), digest) } ?: return false
+        if (recordAccess) {
+            val time = now()
+            val previous = accesses[entry.hash]
+            if (previous == null || time - previous.monotonicMs >= 1000) {
+                accesses[entry.hash] = Access(time, java.time.Instant.now())
+            }
+        }
+        return true
     }
 }

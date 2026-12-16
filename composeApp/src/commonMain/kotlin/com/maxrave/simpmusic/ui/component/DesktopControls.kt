@@ -34,8 +34,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.stringResource
+import simpmusic.composeapp.generated.resources.*
 
-internal data class CompanionIdentity(val id: String, val name: String, val version: String, val code: String = "")
+internal data class CompanionIdentity(val id: String, val name: String, val version: String, val code: String = "", val online: Boolean = false, val lastAccess: String? = null)
 internal data class CompanionAuthorizationState(
     val accepting: Boolean = false,
     val authorized: List<CompanionIdentity> = emptyList(),
@@ -81,8 +83,8 @@ internal fun DesktopOutputGain(controls: DesktopControls) {
     var resetRequest by remember { mutableIntStateOf(0) }
     LaunchedEffect(resetRequest) { if (resetRequest > 0) reset() }
     SettingItem(
-        title = "Output Gain",
-        subtitle = "Maximum software output level: ${value}%",
+        title = stringResource(Res.string.m4rs_gain),
+        subtitle = stringResource(Res.string.m4rs_gain_value, "$value%"),
         otherView = {
             Slider(
                 value = draft,
@@ -113,8 +115,8 @@ internal fun DesktopOutputGain(controls: DesktopControls) {
                 },
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Double-click the slider to reset to 25%.")
-                TextButton(onClick = reset) { Text("Reset to 25%") }
+                Text(stringResource(Res.string.m4rs_gain_hint))
+                TextButton(onClick = reset) { Text(stringResource(Res.string.m4rs_gain_reset)) }
             }
         },
     )
@@ -126,7 +128,8 @@ private fun countdown(seconds: Int): String =
 @Composable
 private fun RevokeIcon(onClick: () -> Unit) {
     val color = MaterialTheme.colorScheme.error
-    IconButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = "Revoke access" }) {
+    val description = stringResource(Res.string.m4rs_revoke_access)
+    IconButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = description }) {
         Canvas(Modifier.width(24.dp).height(24.dp)) {
             val w = size.width
             val h = size.height
@@ -147,14 +150,14 @@ internal fun DesktopCompanionSettings(controls: DesktopControls) {
     var portText by remember { mutableStateOf("") }
     var revokeId by remember { mutableStateOf<String?>(null) }
     var authError by remember { mutableStateOf(false) }
-    SettingGroup(title = "Companion API") {
+    SettingGroup(title = stringResource(Res.string.m4rs_api)) {
         SettingItem(
-            title = "Enable Companion API",
-            subtitle = "Allow local applications, including Stream Deck, to control playback.",
+            title = stringResource(Res.string.m4rs_enable),
+            subtitle = stringResource(Res.string.m4rs_enable_desc),
             switch = controls.enabled to { controls.configure(it, controls.port) },
         )
         SettingItem(
-            title = "API Port",
+            title = stringResource(Res.string.m4rs_port),
             subtitle = "127.0.0.1:${controls.port}",
             onClick = { portText = controls.port.toString(); editing = true },
         )
@@ -163,10 +166,17 @@ internal fun DesktopCompanionSettings(controls: DesktopControls) {
             controls.status.startsWith("Error") -> MaterialTheme.colorScheme.error
             else -> MaterialTheme.colorScheme.onSurfaceVariant
         }
-        SettingItem(title = "Server Status", subtitle = controls.status, subtitleColor = statusColor)
+        val statusLabel = when (controls.status) {
+            "Running" -> stringResource(Res.string.m4rs_running)
+            "Stopped" -> stringResource(Res.string.m4rs_stopped)
+            "Error: unable to start server" -> stringResource(Res.string.m4rs_error_start)
+            "Error: unable to save settings" -> stringResource(Res.string.m4rs_error_save)
+            else -> stringResource(Res.string.m4rs_error)
+        }
+        SettingItem(title = stringResource(Res.string.m4rs_server), subtitle = statusLabel, subtitleColor = statusColor)
         SettingItem(
-            title = "Enable Companion Authorization",
-            subtitle = if (controls.authorization.accepting) "Accepting requests · ${countdown(controls.authorization.remainingSeconds)} remaining" else "Automatically closes after approval or five minutes.",
+            title = stringResource(Res.string.m4rs_authorization),
+            subtitle = if (controls.authorization.accepting) stringResource(Res.string.m4rs_accepting, countdown(controls.authorization.remainingSeconds)) else stringResource(Res.string.m4rs_auto_close),
             isEnable = controls.status == "Running",
             switch = controls.authorization.accepting to controls.openAuthorization,
             otherView = if (controls.authorization.accepting) ({
@@ -174,52 +184,56 @@ internal fun DesktopCompanionSettings(controls: DesktopControls) {
             }) else null,
         )
         controls.authorization.pending?.let { request ->
-            SettingItem(title = "Pending Companion", subtitle = "${request.name} · ${request.id} · ${request.version}",
+            SettingItem(title = stringResource(Res.string.m4rs_pending), subtitle = "${request.name} · ${request.id} · ${request.version}",
                 otherView = {
                     Column {
-                        Text("Confirmation code", style = MaterialTheme.typography.labelMedium)
+                        Text(stringResource(Res.string.m4rs_code), style = MaterialTheme.typography.labelMedium)
                         Text(request.code, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text("${countdown(controls.authorization.pendingSeconds)} remaining", style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(Res.string.m4rs_remaining, countdown(controls.authorization.pendingSeconds)), style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                        TextButton(onClick = { runCatching { controls.decideAuthorization(request.code, false) }.onFailure { authError = true } }) { Text("Deny") }
-                        TextButton(onClick = { runCatching { controls.decideAuthorization(request.code, true) }.onFailure { authError = true } }) { Text("Approve") }
+                        TextButton(onClick = { runCatching { controls.decideAuthorization(request.code, false) }.onFailure { authError = true } }) { Text(stringResource(Res.string.m4rs_deny)) }
+                        TextButton(onClick = { runCatching { controls.decideAuthorization(request.code, true) }.onFailure { authError = true } }) { Text(stringResource(Res.string.m4rs_approve)) }
                         }
                     }
                 })
         }
-        SettingItem(title = "Authorized Companions", subtitle = if (controls.authorization.authorized.isEmpty()) "No authorized companions" else "${controls.authorization.authorized.size} authorized")
+        SettingItem(title = stringResource(Res.string.m4rs_authorized), subtitle = if (controls.authorization.authorized.isEmpty()) stringResource(Res.string.m4rs_empty) else stringResource(Res.string.m4rs_count, controls.authorization.authorized.size))
         controls.authorization.authorized.forEach { companion ->
             key(companion.id) {
-                SettingItem(title = companion.name, subtitle = "${companion.id} · v${companion.version}", trailingContent = {
+                SettingItem(title = companion.name, subtitle = "${companion.id} · v${companion.version}", otherView = {
+                    val online = companion.online && controls.status == "Running"
+                    Text(if (online) stringResource(Res.string.m4rs_online) else stringResource(Res.string.m4rs_offline), color = if (online) statusColor else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    Text(companion.lastAccess?.let { stringResource(Res.string.m4rs_last_seen, it) } ?: stringResource(Res.string.m4rs_never_seen), style = MaterialTheme.typography.bodySmall)
+                }, trailingContent = {
                     RevokeIcon { revokeId = companion.id }
                 })
             }
         }
         if (controls.enabled && controls.status.startsWith("Error")) {
-            SettingItem(title = "Retry connection", subtitle = "Restart the local API server", onClick = { controls.configure(true, controls.port) })
+            SettingItem(title = stringResource(Res.string.m4rs_retry), subtitle = stringResource(Res.string.m4rs_retry_desc), onClick = { controls.configure(true, controls.port) })
         }
     }
     revokeId?.let { id ->
-        AlertDialog(onDismissRequest = { revokeId = null }, title = { Text("Revoke access?") },
-            text = { Text("${controls.authorization.authorized.firstOrNull { it.id == id }?.name ?: id}\nThis companion must be authorized again to control playback.") },
-            confirmButton = { TextButton(onClick = { runCatching { controls.revokeAuthorization(id) }.onFailure { authError = true }; revokeId = null }) { Text("Revoke") } },
-            dismissButton = { TextButton(onClick = { revokeId = null }) { Text("Cancel") } })
+        AlertDialog(onDismissRequest = { revokeId = null }, title = { Text(stringResource(Res.string.m4rs_revoke_title)) },
+            text = { Text((controls.authorization.authorized.firstOrNull { it.id == id }?.name ?: id) + "\n" + stringResource(Res.string.m4rs_revoke_desc)) },
+            confirmButton = { TextButton(onClick = { runCatching { controls.revokeAuthorization(id) }.onFailure { authError = true }; revokeId = null }) { Text(stringResource(Res.string.m4rs_revoke)) } },
+            dismissButton = { TextButton(onClick = { revokeId = null }) { Text(stringResource(Res.string.m4rs_cancel)) } })
     }
     if (authError) {
-        AlertDialog(onDismissRequest = { authError = false }, title = { Text("Authorization error") },
-            text = { Text("Unable to save authorization settings.") },
-            confirmButton = { TextButton(onClick = { authError = false }) { Text("OK") } })
+        AlertDialog(onDismissRequest = { authError = false }, title = { Text(stringResource(Res.string.m4rs_auth_error)) },
+            text = { Text(stringResource(Res.string.m4rs_auth_error_desc)) },
+            confirmButton = { TextButton(onClick = { authError = false }) { Text(stringResource(Res.string.m4rs_ok)) } })
     }
     if (editing) {
         val valid = portText.toIntOrNull()?.let { it in 1024..65535 } == true
         AlertDialog(
             onDismissRequest = { editing = false },
-            title = { Text("API Port") },
+            title = { Text(stringResource(Res.string.m4rs_port)) },
             text = {
                 OutlinedTextField(
                     value = portText,
                     onValueChange = { if (it.length <= 5 && it.all { c -> c in '0'..'9' }) portText = it },
-                    label = { Text("Port (1024–65535)") },
+                    label = { Text(stringResource(Res.string.m4rs_port_label)) },
                     singleLine = true,
                     isError = !valid,
                 )
@@ -227,8 +241,8 @@ internal fun DesktopCompanionSettings(controls: DesktopControls) {
             confirmButton = { TextButton(enabled = valid, onClick = {
                 controls.configure(controls.enabled, portText.toInt())
                 editing = false
-            }) { Text("Save") } },
-            dismissButton = { TextButton(onClick = { editing = false }) { Text("Cancel") } },
+            }) { Text(stringResource(Res.string.m4rs_save)) } },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text(stringResource(Res.string.m4rs_cancel)) } },
         )
     }
 }
