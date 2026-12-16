@@ -1,25 +1,17 @@
 # Companion API
 
-Windows: open Settings (also available from the system tray via `Settings…`), locate the Companion API group, enable the server, and choose a port (default 9864). Settings and a generated credential are stored in `%LOCALAPPDATA%\m4rshal\SimpMusic\companion.json`. The Rust plugin reads this file directly; do not expose or commit its contents. The file contains a plaintext local credential protected by the user's directory permissions, not a security boundary against same-user processes. Changes apply without an app restart. The listener is restricted to 127.0.0.1. Developer environment overrides remain supported; on Windows they are persisted by the manager.
+## Windows: client authorization (authVersion 2)
 
-```powershell
-$env:SIMPMUSIC_COMPANION_TOKEN = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
-# Launch SimpMusic from this PowerShell session, then:
-$h = @{ Authorization = "Bearer $env:SIMPMUSIC_COMPANION_TOKEN" }
-$base = 'http://127.0.0.1:9864/api/v1'
-Invoke-RestMethod "$base/health" -Headers $h
-Invoke-RestMethod "$base/player" -Headers $h
-Invoke-RestMethod "$base/player/toggle" -Headers $h -Method Post
-Invoke-RestMethod "$base/track/like/toggle" -Headers $h -Method Post
-Invoke-RestMethod "$base/player/volume" -Headers $h -Method Post -ContentType 'application/json' -Body '{"value":0.5}'
-```
+Enable Companion API in Settings, then enable Companion Authorization. In the Stream Deck Property Inspector click Authorize. Compare the six-digit confirmation code with the pending request in SimpMusic, then approve or deny it. A request expires after 60 seconds; the enrollment window closes after five minutes or the first successful approval. Existing grants survive application restarts. Revoke individual grants in Settings.
 
-GET `/health`, `/player`. POST `/player/toggle`, `/player/next`, `/player/previous`, `/player/shuffle`, `/player/repeat`, `/track/like/toggle`, `/player/seek` (value 0–100 percent), `/player/volume` (value 0–1). POST returns 202 (queued, not confirmed); poll player state to observe changes. Like is the existing SimpMusic UI action, not a guarantee of Google synchronization. No WebSocket or queue API yet.
+The listener is restricted to 127.0.0.1; requests with an Origin header are rejected. The Windows discovery file at `%LOCALAPPDATA%\m4rshal\SimpMusic\companion.json` contains only enabled, port and authVersion. The server stores SHA-256 hashes and companion metadata in authorized-companions.json. The Rust client stores its own credential in streamdeck-credential-v2.txt in the same local user directory. This relies on inherited Windows directory permissions; it is not encrypted with DPAPI or a security boundary against other same-user processes. Client identity metadata is self-reported; verify the confirmation code before approving.
 
-Verify missing or invalid token gives 401, Origin header gives 403, invalid seek/volume gives 400, no track gives 409, and closing the application stops the listener. Verify basic controls, track transitions and Like state against the UI. Windows packaging and runtime tests are required before release.
+## API
 
-## Stream Deck P0 compatibility
+POST /api/v1/auth/request: JSON appId, appName, appVersion. Returns 202 with a pending credential and code only while enrollment is enabled. The credential is unusable until the corresponding request is approved in Settings. All player endpoints require Bearer authentication. Player endpoints and volume semantics are unchanged.
 
-All ten music actions on the existing YTMD page: Track Info, Like, Shuffle, Repeat, Previous, Play/Pause, Next, Mute, Volume Down, Volume Up. HOME duplicates Track Info and Like; both must reflect the same player state.
+Windows authVersion 2 does not accept the old shared token or a developer token from the environment. Non-Windows legacy developer mode remains available with SIMPMUSIC_COMPANION_TOKEN and SIMPMUSIC_COMPANION_PORT. The former Windows build can be used by restarting it and its matching plugin; it will rewrite its legacy discovery configuration, so enrollment must be tested using matched versions.
 
-POST `/player/mute/toggle` restores the last observed nonzero volume (defaults to 100% after restart if unknown). POST `/player/volume/up` and `/player/volume/down` adjust by 5 percentage points, clamped to 0–100%. GET `/player` includes `muted` (volume is zero). Volume updates use the existing UI event and wait for its dispatch, but state propagation may lag. Verify repeated key presses and mute restoration in Windows. The Stream Deck plugin implements all ten actions. POST `/player/volume/adjust` accepts an integer `value` from -100 to 100 in percentage points. Windows integration and rapid presses require regression testing.
+## QA
+
+Verify approval, denial, expiration, unauthorized requests, Origin rejection, restart persistence, individual revocation, re-enrollment and all ten player controls. The new authorization implementation has not yet been tested on Windows.
