@@ -15,6 +15,22 @@ try {
     $revision = [int]$Matches[1]
     $version = "$upstream+m4rs.r$revision"
     if ($Msi) {
+        # WiX 3 may be installed without adding its bin directory to PATH.
+        if (-not (Get-Command candle.exe -ErrorAction SilentlyContinue) -or -not (Get-Command light.exe -ErrorAction SilentlyContinue)) {
+            $wixCandidates = @()
+            if (${env:ProgramFiles(x86)}) {
+                $wixCandidates += Join-Path ${env:ProgramFiles(x86)} 'WiX Toolset v3.14\bin'
+            }
+            if ($env:WIX) { $wixCandidates += Join-Path $env:WIX 'bin' }
+            foreach ($wixDir in $wixCandidates) {
+                if ((Test-Path -LiteralPath (Join-Path $wixDir 'candle.exe') -PathType Leaf) -and
+                    (Test-Path -LiteralPath (Join-Path $wixDir 'light.exe') -PathType Leaf)) {
+                    $env:Path = "$wixDir;$env:Path"
+                    Write-Host "WiX detected: $wixDir"
+                    break
+                }
+            }
+        }
         if (-not (Get-Command candle.exe -ErrorAction SilentlyContinue) -or -not (Get-Command light.exe -ErrorAction SilentlyContinue)) {
             throw 'MSI requires WiX 3.x candle.exe and light.exe on PATH.'
         }
