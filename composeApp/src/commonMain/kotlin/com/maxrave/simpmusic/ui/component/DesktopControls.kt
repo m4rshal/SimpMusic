@@ -59,10 +59,9 @@ internal fun DesktopOutputGain(controls: DesktopControls) {
         otherView = {
             Slider(
                 value = draft,
-                onValueChange = { draft = it },
+                onValueChange = { draft = it.roundToInt().toFloat() },
                 onValueChangeFinished = { currentControls.setGain(draft.roundToInt()) },
                 valueRange = 1f..100f,
-                steps = 98,
                 modifier = Modifier.fillMaxWidth().pointerInput(Unit) {
                     // Observe the slider's own gestures without consuming events.
                     var lastUp = -1L
