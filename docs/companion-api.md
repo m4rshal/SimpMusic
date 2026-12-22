@@ -4,7 +4,7 @@
 
 Enable Companion API in Settings, then enable Companion Authorization. In the Stream Deck Property Inspector click Authorize. Compare the six-digit confirmation code with the pending request in SimpMusic, then approve or deny it. A request expires after 60 seconds; the enrollment window closes after five minutes or the first successful approval. Existing grants survive application restarts. Revoke individual grants in Settings.
 
-The listener is restricted to 127.0.0.1; requests with an Origin header are rejected. The Windows discovery file at `%LOCALAPPDATA%\m4rshal\SimpMusic\companion.json` contains only enabled, port and authVersion. The server stores SHA-256 hashes and companion metadata in authorized-companions.json. The Rust client stores its own credential in streamdeck-credential-v2.txt in the same local user directory. This relies on inherited Windows directory permissions; it is not encrypted with DPAPI or a security boundary against other same-user processes. Client identity metadata is self-reported; verify the confirmation code before approving.
+The listener is restricted to 127.0.0.1 and rejects requests with an Origin header. The Windows discovery file at `%LOCALAPPDATA%\m4rshal\SimpMusic\companion.json` contains only enabled, port and authVersion. The server stores SHA-256 hashes and companion metadata in `authorized-companions.json`. The current Rust Stream Deck plugin protects its credential with Windows current-user DPAPI and stores it in `streamdeck-credential-v2.dpapi` in the same directory. Client identity metadata is self-reported. Verify the confirmation code before approving.
 
 ## API
 
