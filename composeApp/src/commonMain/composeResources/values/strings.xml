@@ -1436,4 +1436,11 @@
     <string name="m4rs_offline">Offline</string>
     <string name="m4rs_last_seen">Last access: %1$s</string>
     <string name="m4rs_never_seen">No access this session</string>
+    <string name="help_and_feedback">Help &amp; feedback</string>
+    <string name="help_discord">Discord</string>
+    <string name="help_discord_description">Ask the community</string>
+    <string name="help_report_bug">Report a bug</string>
+    <string name="help_report_bug_description">GitHub issues</string>
+    <string name="help_reddit">Reddit</string>
+    <string name="help_reddit_description">r/simpmusic_app</string>
 </resources>
