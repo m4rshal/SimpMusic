@@ -14,7 +14,7 @@ git submodule update --init --recursive
 ```
 
 必要なら `-PrepareNatives` で upstream の native 準備タスクを実行する。
-Output Gain の runtime patch は毎回適用する。core の該当ファイル以外の変更は拒否する。
+配布スクリプトは Output Gain の Runtime パッチと再生復旧パッチを適用する。Gradle から直接ビルドする場合は `./scripts/set-desktop-playback-recovery.ps1` で再生復旧パッチを適用できる。
 スクリプトは core のローカルパッチを残す（既存の開発手順と同じ）。
 
 ## 成果物

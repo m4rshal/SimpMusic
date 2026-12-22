@@ -49,8 +49,13 @@ try {
     foreach ($change in $coreChanges) {
         # IDE/compiler output is not a tracked source modification.
         if ($change -in @('?? media/media-jvm-ui/bin/', '?? media/media-jvm/bin/')) { continue }
-        if ($change -ne ' M media/media-jvm/src/main/java/com/simpmusic/media_jvm/mpv/MpvPlayer.kt') { throw "Unexpected core change: $change" }
+        if ($change -in @(
+            ' M media/media-jvm/src/main/java/com/simpmusic/media_jvm/mpv/MpvPlayer.kt',
+            ' M media/media-jvm/src/main/java/com/simpmusic/media_jvm/mpv/MpvPlayerAdapter.kt'
+        )) { continue }
+        throw "Unexpected core change: $change"
     }
+    & "$PSScriptRoot/set-desktop-playback-recovery.ps1"
     & "$PSScriptRoot/set-desktop-output-limit.ps1" -Runtime
     if ($PrepareNatives -or -not (Test-Path 'mpv-natives/windows-x64/libmpv-2.dll')) {
         & .\gradlew.bat :composeApp:mpvSetupAll --no-configuration-cache
@@ -76,6 +81,7 @@ try {
         sourceCommit = $commit
         coreCommit = $core
         corePatch = 'scripts/set-desktop-output-limit.ps1 -Runtime'
+        playbackPatch = 'scripts/windows/playback-recovery.patch'
         sourceRepository = 'https://github.com/m4rshal/SimpMusic'
         coreRepository = 'https://github.com/maxrave-dev/core'
         builtAtUtc = [DateTime]::UtcNow.ToString('o')

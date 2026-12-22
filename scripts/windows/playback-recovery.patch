@@ -1,0 +1,93 @@
+diff --git a/media/media-jvm/src/main/java/com/simpmusic/media_jvm/mpv/MpvPlayerAdapter.kt b/media/media-jvm/src/main/java/com/simpmusic/media_jvm/mpv/MpvPlayerAdapter.kt
+index 28aec49eeeb353bc08f21b885f3555e2a82cde39..036ddf30c674085f1a3897344ae9518018d3bfb1 100644
+--- a/media/media-jvm/src/main/java/com/simpmusic/media_jvm/mpv/MpvPlayerAdapter.kt
++++ b/media/media-jvm/src/main/java/com/simpmusic/media_jvm/mpv/MpvPlayerAdapter.kt
+@@ -16,6 +16,7 @@ import com.maxrave.domain.mediaservice.automix.TransitionPlanner
+ import com.maxrave.domain.data.player.PlayerConstants
+ import com.maxrave.domain.data.player.PlayerError
+ import com.maxrave.domain.extension.isVideo
++import com.maxrave.domain.extension.now
+ import com.maxrave.domain.manager.DataStoreManager
+ import com.maxrave.domain.mediaservice.player.BassEnvelope
+ import com.maxrave.domain.mediaservice.player.MediaPlayerInterface
+@@ -393,6 +394,18 @@ class MpvPlayerAdapter(
+                     cachedIsLoading = false
+                 }
+ 
++                InternalState.ERROR -> {
++                    val index = localCurrentMediaItemIndex
++                    val item = playlist.getOrNull(index) ?: return@launch
++                    val position = if (LiveStreamRegistry.isLive(item.mediaId)) 0L else cachedPosition.coerceAtLeast(0L)
++                    precachedPlayers.remove(item.mediaId)?.let { cleanupPlayerInternal(it.player) }
++                    retryCount = 0
++                    retryVideoId = null
++                    internalPlayWhenReady = true
++                    transitionToState(InternalState.PREPARING)
++                    loadAndPlayTrackInternal(index, position, shouldPlay = true)
++                }
++
+                 else -> {
+                     Logger.w(TAG, "Play: Called in invalid state: $internalState")
+                 }
+@@ -1647,7 +1660,9 @@ class MpvPlayerAdapter(
+             }
+ 
+             InternalState.ERROR -> {
++                cachedIsLoading = false
+                 listeners.forEach { it.onPlaybackStateChanged(PlayerConstants.STATE_IDLE) }
++                listeners.forEach { it.onIsLoadingChanged(false) }
+                 listeners.forEach { it.onIsPlayingChanged(false) }
+                 listeners.forEach {
+                     it.onPlayerError(
+@@ -1697,6 +1712,7 @@ class MpvPlayerAdapter(
+         currentLoadJob =
+             coroutineScope.launch {
+                 try {
++                    cachedPosition = startPositionMs
+                     transitionToState(InternalState.PREPARING)
+ 
+                     // Notify media item transition (fire-and-forget to avoid
+@@ -1757,14 +1773,19 @@ class MpvPlayerAdapter(
+                     if (cachedPrecache != null) {
+                         // The precached handle already has the file loaded and held paused;
+                         // unpausing is all that is needed (VLC needed an explicit play() here too).
+-                        if (shouldPlay) {
++                        if (startPositionMs > 0L) player.seekTo(startPositionMs)
++                        if (shouldPlay && internalPlayWhenReady) {
+                             player.play()
+                         }
+                         Logger.d(TAG, "Playing from precache for $videoId")
+                     } else {
+                         val source = resolvedSource
+                         if (source != null) {
+-                            player.loadFile(buildPlaybackUrl(source), startPaused = !shouldPlay)
++                            player.loadFile(
++                                buildPlaybackUrl(source),
++                                startPaused = !(shouldPlay && internalPlayWhenReady),
++                                startMs = startPositionMs,
++                            )
+                         } else {
+                             Logger.e(TAG, "resolvedSource is null — should not happen")
+                             transitionToState(InternalState.ERROR)
+@@ -1772,12 +1793,6 @@ class MpvPlayerAdapter(
+                         }
+                     }
+ 
+-                    if (startPositionMs > 0) {
+-                        delay(100)
+-                        player.seekTo(startPositionMs)
+-                        cachedPosition = startPositionMs
+-                    }
+-
+                     // Always transition to READY first so UI receives
+                     // isLoading=false via STATE_READY. The READY handler
+                     // will auto-call play() when internalPlayWhenReady is true.
+@@ -3490,7 +3505,7 @@ class MpvPlayerAdapter(
+         if (LiveStreamRegistry.isLive(videoId)) return liveStreamSource(videoId, asVideo = shouldFindVideo)
+ 
+         // Try new format API (returns both audio and video URLs)
+-        streamRepository.getNewFormat(videoId).lastOrNull()?.let { format ->
++        streamRepository.getNewFormat(videoId).lastOrNull()?.takeIf { it.expiredTime > now() }?.let { format ->
+             val audioUrl = format.audioUrl
+             val videoUrl = format.videoUrl
+ 
