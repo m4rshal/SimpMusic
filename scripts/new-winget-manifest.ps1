@@ -41,16 +41,17 @@ New-Item -ItemType Directory -Force $dir | Out-Null
 $schema = '1.10.0'
 $common = "PackageIdentifier: $id`nPackageVersion: $version"
 $utf8 = New-Object System.Text.UTF8Encoding($false)
-function Write-Manifest([string]$suffix,[string]$body) {
-    [IO.File]::WriteAllText((Join-Path $dir "$id$suffix.yaml"),$body + "`n",$utf8)
+function Write-Manifest([string]$suffix,[string]$type,[string]$body) {
+    $header = "# yaml-language-server: `$schema=https://aka.ms/winget-manifest.$type.$schema.schema.json"
+    [IO.File]::WriteAllText((Join-Path $dir "$id$suffix.yaml"),"$header`n`n$body`n",$utf8)
 }
-Write-Manifest '' @"
+Write-Manifest '' 'version' @"
 $common
 DefaultLocale: en-US
 ManifestType: version
 ManifestVersion: $schema
 "@
-Write-Manifest '.installer' @"
+Write-Manifest '.installer' 'installer' @"
 $common
 Installers:
 - Architecture: x64
@@ -68,7 +69,7 @@ Installers:
 ManifestType: installer
 ManifestVersion: $schema
 "@
-Write-Manifest '.locale.en-US' @"
+Write-Manifest '.locale.en-US' 'defaultLocale' @"
 $common
 PackageLocale: en-US
 Publisher: m4rshal
