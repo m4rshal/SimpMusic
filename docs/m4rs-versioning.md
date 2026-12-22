@@ -7,7 +7,7 @@ Windows独自版の表示形式は `{upstream-version}+m4rs.r{revision}`。初�
 - WindowsのSettings/Credit画面に合成バージョンを表示。Android、iOS、Linux、macOSは従来の表示を維持。
 - 上流バージョンを内部のデータ管理や既存の数値パッケージバージョンに使用。Windows独自版では公式アップデートのチェックを停止し、Settingsに独自リリースページへのリンクを表示。
 - SemVerのBuild Metadataは優先順位に影響しないため、独自更新機構では上流バージョンとRevisionを個別比較する（Phase 3.1）。
-- Gitタグは `v2.8.0+m4rs.r1` を予定。正式配布まではタグを作らない。MSI識別子・数値バージョン・成果物命名はPhase 3.0で対応。
+- `2.9.0+m4rs.r1` の配布予定タグは `v2.9.0+m4rs.r1`。MSI ProductVersion は `2.9.1`、WinGet PackageVersion は `2.9.0.1`。
 
 ## QA
 

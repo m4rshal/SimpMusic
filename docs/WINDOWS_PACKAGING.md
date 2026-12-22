@@ -21,7 +21,7 @@ Output Gain の runtime patch は毎回適用する。core の該当ファイル
 
 `desktopApp/build/m4rs-windows/` に以下を出力する。
 
-- `SimpMusic-v2.8.0+m4rs.r1-windows-x64.zip`
+- `SimpMusic-v2.9.0+m4rs.r1-windows-x64.zip`
 - 同名の `.zip.sha256`
 - 同名の展開済みディレクトリ
 
@@ -61,7 +61,7 @@ WinGet PackageVersion は x.y.z.r、MSI DisplayVersion は x.y.(z*1000+r) とし
 
 ```powershell
 .\scripts\package-windows.ps1 -Msi
-winget validate --manifest .\desktopApp\build\m4rs-windows\winget\manifests\m\m4rshal\SimpMusic\2.8.0.1
+winget validate --manifest .\desktopApp\build\m4rs-windows\winget\manifests\m\m4rshal\SimpMusic\2.9.0.1
 ```
 
 生成先 URL は正式リリースまで未公開。公開後に URL とハッシュを確認し、Windows Sandbox 等でローカル manifest のインストール、アンインストール、異なるリビジョン間の更新を試験する。
