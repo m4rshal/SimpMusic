@@ -128,6 +128,13 @@ private val DEEP_LINK_ARG = Regex("^[A-Za-z][A-Za-z0-9+.\\-]*://.+")
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalCoilApi::class)
 fun runDesktopApp(args: Array<String> = emptyArray()) {
+    val windowsOutputLimit = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
+    val outputPreferences = if (windowsOutputLimit) java.util.prefs.Preferences.userRoot().node("com/m4rshal/simpmusic/desktop") else null
+    val softwareRendering = outputPreferences?.getBoolean("softwareRendering", false) == true
+    if (softwareRendering && System.getProperty("skiko.renderApi") == null && System.getenv("SKIKO_RENDER_API") == null) {
+        System.setProperty("skiko.renderApi", "SOFTWARE")
+    }
+
     // Install crash dialog handler first — catches all uncaught exceptions
     CrashDialog.install()
 
@@ -249,8 +256,6 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
     configDiscord(BuildKonfig.discordClientId)
 
     // Initialize Koin ONCE before application starts
-    val windowsOutputLimit = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
-    val outputPreferences = if (windowsOutputLimit) java.util.prefs.Preferences.userRoot().node("com/m4rshal/simpmusic/desktop") else null
     if (windowsOutputLimit) {
         System.setProperty("simpmusic.desktop.outputLimit", (outputPreferences?.getInt("outputLimit", 25) ?: 25).coerceIn(1, 100).toString())
     }
@@ -407,6 +412,7 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
             )
         var isVisible by remember { mutableStateOf(true) }
         var openSettings by remember { mutableStateOf(false) }
+        var useSoftwareRendering by remember { mutableStateOf(softwareRendering) }
         var gain by remember { mutableStateOf(System.getProperty("simpmusic.desktop.outputLimit", "25").toIntOrNull()?.coerceIn(1, 100) ?: 25) }
         val companionState = companion?.snapshot?.collectAsState()?.value
         val authState = companion?.authorization?.state?.collectAsState()?.value
@@ -438,6 +444,11 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
                 openAuthorization = { companion?.authorization?.open(it) },
                 decideAuthorization = { code, allow -> companion?.authorization?.decide(code, allow) },
                 revokeAuthorization = { id -> companion?.authorization?.revoke(id) },
+                softwareRendering = useSoftwareRendering,
+                setSoftwareRendering = { enabled ->
+                    outputPreferences?.putBoolean("softwareRendering", enabled)
+                    useSoftwareRendering = enabled
+                },
             )
         }
         val showNotificationPermissionDialog by

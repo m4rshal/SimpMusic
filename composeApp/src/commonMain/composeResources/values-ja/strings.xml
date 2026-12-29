@@ -1236,4 +1236,7 @@
     <string name="m4rs_offline">オフライン</string>
     <string name="m4rs_last_seen">最終アクセス：%1$s</string>
     <string name="m4rs_never_seen">この起動中のアクセスなし</string>
+    <string name="desktop_rendering_title">描画方式</string>
+    <string name="desktop_software_rendering">ソフトウェアレンダリング</string>
+    <string name="desktop_software_rendering_info">オフの場合は自動で描画方式を選びます。反映するには SimpMusic を完全に終了して起動し直してください。</string>
 </resources>

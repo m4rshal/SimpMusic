@@ -59,6 +59,8 @@ internal data class DesktopControls(
     val openAuthorization: (Boolean) -> Unit,
     val decideAuthorization: (String, Boolean) -> Unit,
     val revokeAuthorization: (String) -> Unit,
+    val softwareRendering: Boolean,
+    val setSoftwareRendering: (Boolean) -> Unit,
 )
 
 internal val LocalDesktopControls = compositionLocalOf<DesktopControls?> { null }

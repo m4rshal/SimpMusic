@@ -1443,4 +1443,7 @@
     <string name="help_report_bug_description">GitHub issues</string>
     <string name="help_reddit">Reddit</string>
     <string name="help_reddit_description">r/simpmusic_app</string>
+    <string name="desktop_rendering_title">Rendering</string>
+    <string name="desktop_software_rendering">Software rendering</string>
+    <string name="desktop_software_rendering_info">Uses automatic rendering when off. Fully quit and reopen SimpMusic to apply.</string>
 </resources>

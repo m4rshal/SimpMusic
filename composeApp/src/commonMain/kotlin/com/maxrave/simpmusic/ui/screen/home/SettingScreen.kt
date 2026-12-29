@@ -209,6 +209,9 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import simpmusic.composeapp.generated.resources.Res
+import simpmusic.composeapp.generated.resources.desktop_rendering_title
+import simpmusic.composeapp.generated.resources.desktop_software_rendering
+import simpmusic.composeapp.generated.resources.desktop_software_rendering_info
 import simpmusic.composeapp.generated.resources.help_and_feedback
 import simpmusic.composeapp.generated.resources.help_discord
 import simpmusic.composeapp.generated.resources.help_discord_description
@@ -2516,6 +2519,15 @@ fun SettingScreen(
                 }
             }
             if (desktopControls != null) {
+                item(key = "desktop_rendering") {
+                    SettingGroup(title = stringResource(Res.string.desktop_rendering_title)) {
+                        SettingItem(
+                            title = stringResource(Res.string.desktop_software_rendering),
+                            subtitle = stringResource(Res.string.desktop_software_rendering_info),
+                            switch = desktopControls.softwareRendering to desktopControls.setSoftwareRendering,
+                        )
+                    }
+                }
                 item(key = "companion_api") { DesktopCompanionSettings(desktopControls) }
             }
             item(key = "discord") {
